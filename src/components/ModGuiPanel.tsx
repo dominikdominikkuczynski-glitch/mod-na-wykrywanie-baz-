@@ -273,7 +273,8 @@ export function ModGuiPanel({ config, onConfigChange, isOverlay = false, onClose
           undergroundMode:
             parsed.undergroundMode === 'buried' ||
             parsed.undergroundMode === 'below_y' ||
-            parsed.undergroundMode === 'both'
+            parsed.undergroundMode === 'both' ||
+            parsed.undergroundMode === 'all'
               ? parsed.undergroundMode
               : prev.undergroundMode,
           maxY: typeof parsed.maxY === 'number' ? Math.max(-64, Math.min(320, parsed.maxY)) : prev.maxY,
@@ -405,6 +406,22 @@ export function ModGuiPanel({ config, onConfigChange, isOverlay = false, onClose
               className="h-7 w-8 cursor-pointer rounded border border-white/15 bg-transparent p-0.5"
             />
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              onConfigChange((prev) => ({
+                ...prev,
+                undergroundMode: prev.undergroundMode === 'all' ? 'buried' : 'all',
+              }))
+            }
+            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              config.undergroundMode !== 'all'
+                ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                : 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+            }`}
+          >
+            {config.undergroundMode === 'all' ? 'Tylko pod ziemią: WYŁ' : 'Tylko pod ziemią: WŁ'}
+          </button>
         </div>
 
         <span className="font-mono text-[11px] uppercase tabular-nums text-[#64748b]">
@@ -680,6 +697,7 @@ export function ModGuiPanel({ config, onConfigChange, isOverlay = false, onClose
                 ['buried', 'Tylko zakopane'],
                 ['below_y', `Poniżej Y ${config.maxY}`],
                 ['both', 'Zakopane + Y'],
+                ['all', 'Wszędzie'],
               ] as Array<[UndergroundMode, string]>
             ).map(([mode, label]) => (
               <button
@@ -802,7 +820,22 @@ export function ModGuiPanel({ config, onConfigChange, isOverlay = false, onClose
         </section>
 
         <section className="space-y-4 border-b border-white/10 pb-6">
-          <h3 className="font-display text-sm font-semibold text-white">Zasady wykrywania pod ziemią</h3>
+          <h3 className="font-display text-sm font-semibold text-white">Zasady wykrywania bloków</h3>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <span className="text-xs text-[#cbd5e1]">Tylko pod ziemią (wyłącz = też na powierzchni)</span>
+            <input
+              type="checkbox"
+              checked={config.undergroundMode !== 'all'}
+              onChange={(e) =>
+                onConfigChange((prev) => ({
+                  ...prev,
+                  undergroundMode: e.target.checked ? 'buried' : 'all',
+                }))
+              }
+              className="h-4 w-4 accent-emerald-500"
+            />
+          </label>
 
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs">

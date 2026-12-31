@@ -19,7 +19,7 @@ public class ModConfig {
     public boolean enabled = true;
     public boolean highlightPlayers = true;
     public String playersColor = "#FF4D6D";
-    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady */
+    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady, "all" = wszędzie (także na powierzchni) */
     public String undergroundMode = "buried";
     public int maxY = 64;
     public int scanRadius = 32;

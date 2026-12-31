@@ -267,6 +267,9 @@ function generateMinecraftChunk(): ChunkData {
 }
 
 function isTargetUnderground(target: VoxelTarget, config: ModConfig): boolean {
+  if (config.undergroundMode === 'all') {
+    return true;
+  }
   const belowY = target.y <= config.maxY;
   const buried = !target.isSurfaceExposed;
 

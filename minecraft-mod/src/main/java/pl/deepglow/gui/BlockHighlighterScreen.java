@@ -138,9 +138,11 @@ public class BlockHighlighterScreen extends Screen {
                     c.undergroundMode = switch (c.undergroundMode) {
                         case "buried" -> "below_y";
                         case "below_y" -> "both";
+                        case "both" -> "all";
                         default -> "buried";
                     };
                     c.save();
+                    UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
                 }
         ).dimensions(left + 152, actionsY, 100, 20).build());
@@ -187,6 +189,7 @@ public class BlockHighlighterScreen extends Screen {
         return switch (mode) {
             case "below_y" -> "Y ≤ " + DeepGlowClient.CONFIG.maxY;
             case "both" -> "Zak.+Y";
+            case "all" -> "Wszędzie";
             default -> "Zakopane";
         };
     }

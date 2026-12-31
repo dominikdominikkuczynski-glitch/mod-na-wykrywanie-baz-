@@ -9,7 +9,7 @@ export type BlockCategory =
   | 'natura'
   | 'wlasne';
 
-export type UndergroundMode = 'buried' | 'below_y' | 'both';
+export type UndergroundMode = 'buried' | 'below_y' | 'both' | 'all';
 
 export type HighlightStyle = 'outline' | 'filled' | 'both';
 

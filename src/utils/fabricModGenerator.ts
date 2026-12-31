@@ -589,7 +589,7 @@ public class ModConfig {
     public boolean enabled = ${config.modEnabled};
     public boolean highlightPlayers = ${config.highlightPlayers};
     public String playersColor = "${config.playersColor.toUpperCase()}";
-    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady */
+    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady, "all" = wszędzie (także na powierzchni) */
     public String undergroundMode = "${config.undergroundMode}";
     public int maxY = ${config.maxY};
     public int scanRadius = ${config.scanRadius};
@@ -836,6 +836,9 @@ public class UndergroundHighlighter {
     }
 
     public static boolean isUnderground(ClientWorld world, BlockPos pos, ModConfig config) {
+        if ("all".equals(config.undergroundMode)) {
+            return true;
+        }
         boolean belowYLimit = pos.getY() <= config.maxY;
         if ("below_y".equals(config.undergroundMode)) {
             return belowYLimit;
@@ -949,7 +952,8 @@ public class UndergroundHighlighter {
         BlockPos origin = client.player.getBlockPos();
         int minY = world.getBottomY();
         int maxWorldY = world.getTopYInclusive();
-        int maxY = Math.min(maxWorldY, "buried".equals(config.undergroundMode) ? maxWorldY : config.maxY);
+        boolean scanFullHeight = "buried".equals(config.undergroundMode) || "all".equals(config.undergroundMode);
+        int maxY = Math.min(maxWorldY, scanFullHeight ? maxWorldY : config.maxY);
 
         List<CachedBox> found = new ArrayList<>();
         Set<BlockPos> visitedChests = new HashSet<>();
@@ -1256,6 +1260,10 @@ public class UndergroundHighlighter {
      * Dzięki temu bloki odsłonięte na powierzchni (widzące niebo) są pomijane.
      */
     public static boolean isUnderground(ClientWorld world, BlockPos pos, ModConfig config) {
+        if ("all".equals(config.undergroundMode)) {
+            return true;
+        }
+
         boolean belowYLimit = pos.getY() <= config.maxY;
 
         if ("below_y".equals(config.undergroundMode)) {
@@ -1374,8 +1382,8 @@ public class UndergroundHighlighter {
         BlockPos origin = client.player.getBlockPos();
         int minY = world.getBottomY();
         int maxWorldY = ${config.mcVersion === '1.21.4' ? 'world.getTopYInclusive()' : 'world.getTopY() - 1'};
-        int maxY = Math.min(maxWorldY,
-                "buried".equals(config.undergroundMode) ? maxWorldY : config.maxY);
+        boolean scanFullHeight = "buried".equals(config.undergroundMode) || "all".equals(config.undergroundMode);
+        int maxY = Math.min(maxWorldY, scanFullHeight ? maxWorldY : config.maxY);
 
         List<CachedBox> found = new ArrayList<>();
         Set<BlockPos> visitedChests = new HashSet<>();
@@ -1687,9 +1695,11 @@ public class BlockHighlighterScreen extends Screen {
                     c.undergroundMode = switch (c.undergroundMode) {
                         case "buried" -> "below_y";
                         case "below_y" -> "both";
+                        case "both" -> "all";
                         default -> "buried";
                     };
                     c.save();
+                    UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
                 }
         ).dimensions(left + 152, actionsY, 100, 20).build());
@@ -1736,6 +1746,7 @@ public class BlockHighlighterScreen extends Screen {
         return switch (mode) {
             case "below_y" -> "Y ≤ " + DeepGlowClient.CONFIG.maxY;
             case "both" -> "Zak.+Y";
+            case "all" -> "Wszędzie";
             default -> "Zakopane";
         };
     }
@@ -2034,9 +2045,11 @@ public class BlockHighlighterScreen extends Screen {
                     c.undergroundMode = switch (c.undergroundMode) {
                         case "buried" -> "below_y";
                         case "below_y" -> "both";
+                        case "both" -> "all";
                         default -> "buried";
                     };
                     c.save();
+                    UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
                 }
         ).dimensions(left + 160, actionsY, 102, 20).build());
@@ -2083,6 +2096,7 @@ public class BlockHighlighterScreen extends Screen {
         return switch (mode) {
             case "below_y" -> "Y ≤ " + DeepGlowClient.CONFIG.maxY;
             case "both" -> "Zak.+Y";
+            case "all" -> "Wszędzie";
             default -> "Zakopane";
         };
     }

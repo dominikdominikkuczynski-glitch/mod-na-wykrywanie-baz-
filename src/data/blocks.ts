@@ -148,7 +148,8 @@ export function loadSavedConfig(): ModConfig {
       undergroundMode:
         parsed.undergroundMode === 'buried' ||
         parsed.undergroundMode === 'below_y' ||
-        parsed.undergroundMode === 'both'
+        parsed.undergroundMode === 'both' ||
+        parsed.undergroundMode === 'all'
           ? parsed.undergroundMode
           : DEFAULT_MOD_CONFIG.undergroundMode,
       maxY: typeof parsed.maxY === 'number' ? Math.max(-64, Math.min(320, parsed.maxY)) : DEFAULT_MOD_CONFIG.maxY,

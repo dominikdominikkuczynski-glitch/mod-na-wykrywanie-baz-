@@ -128,6 +128,10 @@ public class UndergroundHighlighter {
      * Dzięki temu bloki odsłonięte na powierzchni (widzące niebo) są pomijane.
      */
     public static boolean isUnderground(ClientWorld world, BlockPos pos, ModConfig config) {
+        if ("all".equals(config.undergroundMode)) {
+            return true;
+        }
+
         boolean belowYLimit = pos.getY() <= config.maxY;
 
         if ("below_y".equals(config.undergroundMode)) {
@@ -247,7 +251,8 @@ public class UndergroundHighlighter {
         BlockPos origin = client.player.getBlockPos();
         int minY = world.getBottomY();
         int maxWorldY = world.getTopYInclusive();
-        int maxY = Math.min(maxWorldY, "buried".equals(config.undergroundMode) ? maxWorldY : config.maxY);
+        boolean scanFullHeight = "buried".equals(config.undergroundMode) || "all".equals(config.undergroundMode);
+        int maxY = Math.min(maxWorldY, scanFullHeight ? maxWorldY : config.maxY);
 
         List<CachedBox> found = new ArrayList<>();
         Set<BlockPos> visitedChests = new HashSet<>();
