@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "highlightPlayers": true,
+  "playersColor": "#FF4D6D",
+  "undergroundMode": "buried",
+  "maxY": 64,
+  "scanRadius": 32,
+  "highlightStyle": "both",
+  "throughWalls": true,
+  "lineWidth": 2.5,
+  "fillOpacity": 0.24,
+  "scanIntervalTicks": 10,
+  "highlightedBlocks": {
+    "minecraft:diamond_ore": "#22D3EE",
+    "minecraft:deepslate_diamond_ore": "#06B6D4",
+    "minecraft:emerald_ore": "#10B981",
+    "minecraft:gold_ore": "#FACC15",
+    "minecraft:deepslate_gold_ore": "#EAB308",
+    "minecraft:ancient_debris": "#F97316",
+    "minecraft:chest": "#F59E0B",
+    "minecraft:spawner": "#EC4899",
+    "minecraft:budding_amethyst": "#A855F7"
+  }
+}

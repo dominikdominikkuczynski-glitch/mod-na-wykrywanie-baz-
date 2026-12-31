@@ -1,0 +1,66 @@
+package pl.deepglow;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+import pl.deepglow.config.ModConfig;
+import pl.deepglow.gui.BlockHighlighterScreen;
+import pl.deepglow.render.UndergroundHighlighter;
+
+public class DeepGlowClient implements ClientModInitializer {
+    public static final String MOD_ID = "deepglow";
+    public static ModConfig CONFIG;
+
+    private static KeyBinding openGuiKey;
+    private static KeyBinding toggleModKey;
+    private int tickCounter = 0;
+
+    @Override
+    public void onInitializeClient() {
+        CONFIG = ModConfig.load();
+
+        openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.deepglow.open_gui",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_G,
+                "category.deepglow"
+        ));
+
+        toggleModKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.deepglow.toggle",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_O,
+                "category.deepglow"
+        ));
+
+        UndergroundHighlighter.register();
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.world == null) return;
+
+            while (openGuiKey.wasPressed()) {
+                client.setScreen(new BlockHighlighterScreen(client.currentScreen));
+            }
+
+            while (toggleModKey.wasPressed()) {
+                CONFIG.enabled = !CONFIG.enabled;
+                CONFIG.save();
+                UndergroundHighlighter.invalidateCache();
+                client.player.sendMessage(
+                        Text.literal("§8[§aDeepGlow§8] Podświetlanie bloków: " + (CONFIG.enabled ? "§aWŁĄCZONE" : "§cWYŁĄCZONE")),
+                        true
+                );
+            }
+
+            tickCounter++;
+            if (CONFIG.enabled && tickCounter >= Math.max(2, CONFIG.scanIntervalTicks)) {
+                tickCounter = 0;
+                UndergroundHighlighter.rescan(client);
+            }
+        });
+    }
+}
