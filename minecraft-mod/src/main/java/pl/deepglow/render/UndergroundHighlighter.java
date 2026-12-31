@@ -394,13 +394,16 @@ public class UndergroundHighlighter {
                             rgb[0], rgb[1], rgb[2], alpha);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
                     double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
                     double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxQuads(fillConsumer, matrix,
                             (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
@@ -424,13 +427,16 @@ public class UndergroundHighlighter {
                             rgb[0], rgb[1], rgb[2], 0.95f);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
                     double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
                     double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxEdges(lineConsumer, matrix,
                             (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,

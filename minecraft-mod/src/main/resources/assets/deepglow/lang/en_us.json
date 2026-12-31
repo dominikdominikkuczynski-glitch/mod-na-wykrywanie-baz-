@@ -1,6 +1,7 @@
 {
-  "key.category.deepglow.main": "DeepGlow — Underground Highlighter",
-  "key.deepglow.open_gui": "Open Block Highlighter GUI",
+  "key.category.deepglow.main": "DeepGlow — Display, Miner & Auto Log",
+  "key.deepglow.open_gui": "Open DeepGlow GUI",
   "key.deepglow.toggle": "Toggle Block Highlighting",
-  "screen.deepglow.title": "DeepGlow — Underground Blocks & Players"
+  "key.deepglow.toggle_miner": "Toggle Auto Miner",
+  "screen.deepglow.title": "DeepGlow"
 }

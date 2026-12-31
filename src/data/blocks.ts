@@ -61,21 +61,45 @@ export function createCustomBlockDefinition(rawId: string, color = '#22D3EE'): B
   };
 }
 
+export const DEFAULT_MINER_TARGETS: string[] = [
+  'minecraft:diamond_ore',
+  'minecraft:deepslate_diamond_ore',
+  'minecraft:emerald_ore',
+  'minecraft:deepslate_emerald_ore',
+  'minecraft:gold_ore',
+  'minecraft:deepslate_gold_ore',
+  'minecraft:iron_ore',
+  'minecraft:deepslate_iron_ore',
+  'minecraft:ancient_debris',
+];
+
 export const DEFAULT_MOD_CONFIG: ModConfig = {
   modEnabled: true,
   highlightPlayers: true,
   playersColor: '#FF4D6D',
+  playerBoxExpand: 0.06,
   mcVersion: '1.21.11',
   openGuiKey: 'G',
   toggleModKey: 'O',
   undergroundMode: 'buried',
   maxY: 64,
   scanRadius: 32,
+  playerScanRadius: 64,
   highlightStyle: 'both',
   throughWalls: true,
   lineWidth: 2.5,
   fillOpacity: 0.24,
   scanIntervalTicks: 10,
+  minerEnabled: false,
+  minerMode: 'nearest_ore',
+  minerAutoPickaxe: true,
+  minerAvoidLava: true,
+  minerLogoutOnDamage: true,
+  minerMaxDamageHearts: 3,
+  minerTargets: [...DEFAULT_MINER_TARGETS],
+  autoLogEnabled: false,
+  autoLogRadius: 24,
+  autoLogWhitelist: [],
   blocks: MINECRAFT_BLOCKS.reduce<Record<string, { enabled: boolean; color: string }>>(
     (acc, block) => {
       acc[block.id] = {
@@ -136,6 +160,10 @@ export function loadSavedConfig(): ModConfig {
         typeof parsed.playersColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.playersColor)
           ? parsed.playersColor.toUpperCase()
           : DEFAULT_MOD_CONFIG.playersColor,
+      playerBoxExpand:
+        typeof parsed.playerBoxExpand === 'number' && Number.isFinite(parsed.playerBoxExpand)
+          ? Math.max(0, Math.min(1, parsed.playerBoxExpand))
+          : DEFAULT_MOD_CONFIG.playerBoxExpand,
       mcVersion:
         parsed.mcVersion === '1.20.4' ||
         parsed.mcVersion === '1.21.1' ||
@@ -157,6 +185,10 @@ export function loadSavedConfig(): ModConfig {
         typeof parsed.scanRadius === 'number'
           ? Math.max(8, Math.min(64, parsed.scanRadius))
           : DEFAULT_MOD_CONFIG.scanRadius,
+      playerScanRadius:
+        typeof parsed.playerScanRadius === 'number' && Number.isFinite(parsed.playerScanRadius)
+          ? Math.max(8, Math.min(128, parsed.playerScanRadius))
+          : DEFAULT_MOD_CONFIG.playerScanRadius,
       highlightStyle:
         parsed.highlightStyle === 'outline' ||
         parsed.highlightStyle === 'filled' ||
@@ -176,6 +208,45 @@ export function loadSavedConfig(): ModConfig {
         typeof parsed.scanIntervalTicks === 'number'
           ? Math.max(2, Math.min(40, parsed.scanIntervalTicks))
           : DEFAULT_MOD_CONFIG.scanIntervalTicks,
+      minerEnabled:
+        typeof parsed.minerEnabled === 'boolean' ? parsed.minerEnabled : DEFAULT_MOD_CONFIG.minerEnabled,
+      minerMode:
+        parsed.minerMode === 'nearest_ore' ||
+        parsed.minerMode === 'strip_mine' ||
+        parsed.minerMode === 'branch_mine' ||
+        parsed.minerMode === 'tunnel_3x3'
+          ? parsed.minerMode
+          : DEFAULT_MOD_CONFIG.minerMode,
+      minerAutoPickaxe:
+        typeof parsed.minerAutoPickaxe === 'boolean'
+          ? parsed.minerAutoPickaxe
+          : DEFAULT_MOD_CONFIG.minerAutoPickaxe,
+      minerAvoidLava:
+        typeof parsed.minerAvoidLava === 'boolean'
+          ? parsed.minerAvoidLava
+          : DEFAULT_MOD_CONFIG.minerAvoidLava,
+      minerLogoutOnDamage:
+        typeof parsed.minerLogoutOnDamage === 'boolean'
+          ? parsed.minerLogoutOnDamage
+          : DEFAULT_MOD_CONFIG.minerLogoutOnDamage,
+      minerMaxDamageHearts:
+        typeof parsed.minerMaxDamageHearts === 'number' && Number.isFinite(parsed.minerMaxDamageHearts)
+          ? Math.max(0.5, Math.min(9.5, parsed.minerMaxDamageHearts))
+          : DEFAULT_MOD_CONFIG.minerMaxDamageHearts,
+      minerTargets: Array.isArray(parsed.minerTargets)
+        ? parsed.minerTargets.filter((id): id is string => typeof id === 'string')
+        : [...DEFAULT_MINER_TARGETS],
+      autoLogEnabled:
+        typeof parsed.autoLogEnabled === 'boolean'
+          ? parsed.autoLogEnabled
+          : DEFAULT_MOD_CONFIG.autoLogEnabled,
+      autoLogRadius:
+        typeof parsed.autoLogRadius === 'number' && Number.isFinite(parsed.autoLogRadius)
+          ? Math.max(4, Math.min(128, parsed.autoLogRadius))
+          : DEFAULT_MOD_CONFIG.autoLogRadius,
+      autoLogWhitelist: Array.isArray(parsed.autoLogWhitelist)
+        ? parsed.autoLogWhitelist.filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        : [],
       blocks: mergedBlocks,
       customBlocks,
     };

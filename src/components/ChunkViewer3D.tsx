@@ -841,9 +841,16 @@ export function ChunkViewer3D({ config, onConfigChange, onOpenGui, onStatsChange
         const pColor = new THREE.Color(cfg.playersColor.toUpperCase());
         const showFill = cfg.highlightStyle === 'filled' || cfg.highlightStyle === 'both';
         const showLine = cfg.highlightStyle === 'outline' || cfg.highlightStyle === 'both';
+        const expand = Math.max(0, Math.min(1, cfg.playerBoxExpand ?? 0.06));
+        const maxPlayerDist = Math.max(8, Math.min(128, cfg.playerScanRadius ?? 64));
 
         for (const p of playerMeshes) {
-          const pGeo = new THREE.BoxGeometry(p.width, p.height, p.width * 0.78);
+          if (Math.hypot(p.group.position.x, p.group.position.z) > maxPlayerDist) continue;
+          const pGeo = new THREE.BoxGeometry(
+            p.width + expand * 2,
+            p.height + expand * 2,
+            p.width * 0.78 + expand * 2,
+          );
           if (showFill) {
             const pfMat = new THREE.MeshBasicMaterial({
               color: pColor,

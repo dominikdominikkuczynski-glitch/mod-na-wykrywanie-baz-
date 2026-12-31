@@ -70,14 +70,26 @@ export function buildConfigJsonObject(config: ModConfig) {
     enabled: config.modEnabled,
     highlightPlayers: config.highlightPlayers,
     playersColor: config.playersColor.toUpperCase(),
+    playerBoxExpand: Number(Math.max(0, Math.min(1, config.playerBoxExpand ?? 0.06)).toFixed(2)),
     undergroundMode: config.undergroundMode,
     maxY: config.maxY,
-    scanRadius: config.scanRadius,
+    scanRadius: Math.max(8, Math.min(64, config.scanRadius)),
+    playerScanRadius: Math.max(8, Math.min(128, config.playerScanRadius ?? 64)),
     highlightStyle: config.highlightStyle,
     throughWalls: config.throughWalls,
     lineWidth: Number(config.lineWidth.toFixed(1)),
     fillOpacity: Number(config.fillOpacity.toFixed(2)),
     scanIntervalTicks: config.scanIntervalTicks,
+    minerEnabled: config.minerEnabled ?? false,
+    minerMode: config.minerMode ?? 'nearest_ore',
+    minerAutoPickaxe: config.minerAutoPickaxe ?? true,
+    minerAvoidLava: config.minerAvoidLava ?? true,
+    minerLogoutOnDamage: config.minerLogoutOnDamage ?? true,
+    minerMaxDamageHearts: Number(Math.max(0.5, Math.min(9.5, config.minerMaxDamageHearts ?? 3.0)).toFixed(1)),
+    minerTargets: Array.isArray(config.minerTargets) ? config.minerTargets : [],
+    autoLogEnabled: config.autoLogEnabled ?? false,
+    autoLogRadius: Math.max(4, Math.min(128, config.autoLogRadius ?? 24)),
+    autoLogWhitelist: Array.isArray(config.autoLogWhitelist) ? config.autoLogWhitelist : [],
     highlightedBlocks,
   };
 }
@@ -100,6 +112,20 @@ export function generateFabricModFiles(config: ModConfig): GeneratedFile[] {
         .map(([id, entry]) => `        config.highlightedBlocks.put("${id}", "${entry.color.toUpperCase()}");`)
         .join('\n')
     : '        config.highlightedBlocks.put("minecraft:diamond_ore", "#22D3EE");';
+
+  const escapeJava = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const minerTargetsJava = (config.minerTargets ?? []).length
+    ? (config.minerTargets ?? []).map((id) => `        config.minerTargets.add("${escapeJava(id)}");`).join('\n')
+    : '';
+  const whitelistJava = (config.autoLogWhitelist ?? []).length
+    ? (config.autoLogWhitelist ?? []).map((nick) => `        config.autoLogWhitelist.add("${escapeJava(nick)}");`).join('\n')
+    : '';
+  const getSelectedSlotExpr =
+    config.mcVersion === '1.21.11' ? 'player.getInventory().getSelectedSlot()' : 'player.getInventory().selectedSlot';
+  const setSelectedSlotStmt = (slotVar: string) =>
+    config.mcVersion === '1.21.11'
+      ? `player.getInventory().setSelectedSlot(${slotVar});`
+      : `player.getInventory().selectedSlot = ${slotVar};`;
 
   const idExpr = (ns: string, path: string) =>
     spec.useIdentifierOf ? `Identifier.of("${ns}", "${path}")` : `new Identifier("${ns}", "${path}")`;
@@ -160,13 +186,16 @@ export function generateFabricModFiles(config: ModConfig): GeneratedFile[] {
                             entry.maxX + 0.002f, entry.maxY + 0.002f, entry.maxZ + 0.002f, rgb[0], rgb[1], rgb[2], alpha);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
                     double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
                     double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxQuads(fillBuffer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], Math.max(0.14f, alpha));
@@ -186,13 +215,16 @@ export function generateFabricModFiles(config: ModConfig): GeneratedFile[] {
                             entry.maxX + 0.004f, entry.maxY + 0.004f, entry.maxZ + 0.004f, rgb[0], rgb[1], rgb[2], 0.95f);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
                     double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
                     double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxEdges(lineBuffer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], 1.0f);
@@ -241,13 +273,16 @@ export function generateFabricModFiles(config: ModConfig): GeneratedFile[] {
                             entry.maxX + 0.002f, entry.maxY + 0.002f, entry.maxZ + 0.002f, rgb[0], rgb[1], rgb[2], alpha);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
                     double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
                     double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxQuads(buffer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], Math.max(0.14f, alpha));
@@ -266,13 +301,16 @@ export function generateFabricModFiles(config: ModConfig): GeneratedFile[] {
                             entry.maxX + 0.004f, entry.maxY + 0.004f, entry.maxZ + 0.004f, rgb[0], rgb[1], rgb[2], 0.95f);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
                     double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
                     double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxEdges(buffer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], 1.0f);
@@ -456,16 +494,18 @@ java {
       content: JSON.stringify(
         config.mcVersion === '1.21.11'
           ? {
-              'key.category.deepglow.main': 'DeepGlow — Podświetlanie bloków',
-              'key.deepglow.open_gui': 'Otwórz GUI wyboru bloków',
-              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie',
-              'screen.deepglow.title': 'DeepGlow — Bloki pod ziemią',
+              'key.category.deepglow.main': 'DeepGlow — Wyświetlacz, Kopacz i Auto Log',
+              'key.deepglow.open_gui': 'Otwórz GUI DeepGlow',
+              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie bloków',
+              'key.deepglow.toggle_miner': 'Włącz / wyłącz Kopacza',
+              'screen.deepglow.title': 'DeepGlow',
             }
           : {
-              'category.deepglow': 'DeepGlow — Podświetlanie bloków',
-              'key.deepglow.open_gui': 'Otwórz GUI wyboru bloków',
-              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie',
-              'screen.deepglow.title': 'DeepGlow — Bloki pod ziemią',
+              'category.deepglow': 'DeepGlow — Wyświetlacz, Kopacz i Auto Log',
+              'key.deepglow.open_gui': 'Otwórz GUI DeepGlow',
+              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie bloków',
+              'key.deepglow.toggle_miner': 'Włącz / wyłącz Kopacza',
+              'screen.deepglow.title': 'DeepGlow',
             },
         null,
         2,
@@ -478,16 +518,18 @@ java {
       content: JSON.stringify(
         config.mcVersion === '1.21.11'
           ? {
-              'key.category.deepglow.main': 'DeepGlow — Underground Highlighter',
-              'key.deepglow.open_gui': 'Open Block Highlighter GUI',
-              'key.deepglow.toggle': 'Toggle Highlighting',
-              'screen.deepglow.title': 'DeepGlow — Underground Blocks',
+              'key.category.deepglow.main': 'DeepGlow — Display, Miner & Auto Log',
+              'key.deepglow.open_gui': 'Open DeepGlow GUI',
+              'key.deepglow.toggle': 'Toggle Block Highlighting',
+              'key.deepglow.toggle_miner': 'Toggle Auto Miner',
+              'screen.deepglow.title': 'DeepGlow',
             }
           : {
-              'category.deepglow': 'DeepGlow — Underground Highlighter',
-              'key.deepglow.open_gui': 'Open Block Highlighter GUI',
-              'key.deepglow.toggle': 'Toggle Highlighting',
-              'screen.deepglow.title': 'DeepGlow — Underground Blocks',
+              'category.deepglow': 'DeepGlow — Display, Miner & Auto Log',
+              'key.deepglow.open_gui': 'Open DeepGlow GUI',
+              'key.deepglow.toggle': 'Toggle Block Highlighting',
+              'key.deepglow.toggle_miner': 'Toggle Auto Miner',
+              'screen.deepglow.title': 'DeepGlow',
             },
         null,
         2,
@@ -496,7 +538,7 @@ java {
     {
       path: 'src/main/java/pl/deepglow/DeepGlowClient.java',
       language: 'java',
-      description: `Główna klasa klienta — klawisz GUI [${config.openGuiKey}], skaner i renderer`,
+      description: `Główna klasa klienta — klawisz GUI [${config.openGuiKey}], Kopacz [M], Auto Log i renderer`,
       content: `package pl.deepglow;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -506,6 +548,8 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;${config.mcVersion === '1.21.11' ? '\nimport net.minecraft.util.Identifier;' : ''}
 import org.lwjgl.glfw.GLFW;
+import pl.deepglow.auto.AutoLogout;
+import pl.deepglow.auto.AutoMiner;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.gui.BlockHighlighterScreen;
 import pl.deepglow.render.UndergroundHighlighter;
@@ -516,6 +560,7 @@ public class DeepGlowClient implements ClientModInitializer {
 
     private static KeyBinding openGuiKey;
     private static KeyBinding toggleModKey;
+    private static KeyBinding toggleMinerKey;
     private int tickCounter = 0;
 
     @Override
@@ -535,10 +580,21 @@ public class DeepGlowClient implements ClientModInitializer {
                 ${getGlfwKey(config.toggleModKey)},
                 ${config.mcVersion === '1.21.11' ? 'KEY_CATEGORY' : '"category.deepglow"'}
         ));
+
+        toggleMinerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.deepglow.toggle_miner",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_M,
+                ${config.mcVersion === '1.21.11' ? 'KEY_CATEGORY' : '"category.deepglow"'}
+        ));
 ${config.mcVersion === '1.21.11' ? '' : '\n        UndergroundHighlighter.register();\n'}
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.world == null) return;
+            if (client.player == null || client.world == null) {
+                AutoMiner.reset(client);
+                AutoLogout.reset();
+                return;
+            }
 
             while (openGuiKey.wasPressed()) {
                 client.setScreen(new BlockHighlighterScreen(client.currentScreen));
@@ -549,10 +605,28 @@ ${config.mcVersion === '1.21.11' ? '' : '\n        UndergroundHighlighter.regist
                 CONFIG.save();
                 UndergroundHighlighter.invalidateCache();
                 client.player.sendMessage(
-                        Text.literal("§8[§aDeepGlow§8] Podświetlanie: " + (CONFIG.enabled ? "§aWŁĄCZONE" : "§cWYŁĄCZONE")),
+                        Text.literal("§8[§aDeepGlow§8] Podświetlanie bloków: " + (CONFIG.enabled ? "§aWŁĄCZONE" : "§cWYŁĄCZONE")),
                         true
                 );
             }
+
+            while (toggleMinerKey.wasPressed()) {
+                CONFIG.minerEnabled = !CONFIG.minerEnabled;
+                CONFIG.save();
+                if (!CONFIG.minerEnabled) {
+                    AutoMiner.stop(client);
+                }
+                client.player.sendMessage(
+                        Text.literal("§8[§aDeepGlow§8] Kopacz: " + (CONFIG.minerEnabled ? "§aWŁĄCZONY" : "§cWYŁĄCZONY")),
+                        true
+                );
+            }
+
+            // Bezpieczne wylogowanie przy zbliżeniu się obcego gracza
+            AutoLogout.tick(client);
+
+            // Automatyczny kopacz rud + ochrona przed lawą i obrażeniami
+            AutoMiner.tick(client);
 
             tickCounter++;
             if (CONFIG.enabled && tickCounter >= Math.max(2, CONFIG.scanIntervalTicks)) {
@@ -567,7 +641,7 @@ ${config.mcVersion === '1.21.11' ? '' : '\n        UndergroundHighlighter.regist
     {
       path: 'src/main/java/pl/deepglow/config/ModConfig.java',
       language: 'java',
-      description: 'Zapis/odczyt konfiguracji deepglow.json z Twoimi wybranymi blokami i kolorami',
+      description: 'Zapis/odczyt konfiguracji deepglow.json (Wyświetlacz, Kopacz, Auto Log)',
       content: `package pl.deepglow.config;
 
 import com.google.gson.Gson;
@@ -577,7 +651,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class ModConfig {
@@ -586,13 +663,19 @@ public class ModConfig {
             .getConfigDir()
             .resolve("deepglow.json");
 
+    // --- Wyświetlacz ---
     public boolean enabled = ${config.modEnabled};
     public boolean highlightPlayers = ${config.highlightPlayers};
     public String playersColor = "${config.playersColor.toUpperCase()}";
-    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady, "all" = wszędzie (także na powierzchni) */
+    /** Powiększenie wizualnej ramki (ESP) wokół graczy w blokach (nie wpływa na serwerowy zasięg bicia) */
+    public float playerBoxExpand = ${Math.max(0, Math.min(1, config.playerBoxExpand ?? 0.06)).toFixed(2)}f;
+    /** "buried" = brak dostępu do nieba, "below_y" = poniżej maxY, "both" = obie zasady, "all" = wszędzie */
     public String undergroundMode = "${config.undergroundMode}";
     public int maxY = ${config.maxY};
-    public int scanRadius = ${config.scanRadius};
+    /** Zasięg wykrywania bloków (w kratkach) */
+    public int scanRadius = ${Math.max(8, Math.min(64, config.scanRadius))};
+    /** Zasięg wykrywania graczy (w kratkach) */
+    public int playerScanRadius = ${Math.max(8, Math.min(128, config.playerScanRadius ?? 64))};
     /** "outline", "filled", "both" */
     public String highlightStyle = "${config.highlightStyle}";
     public boolean throughWalls = ${config.throughWalls};
@@ -600,12 +683,48 @@ public class ModConfig {
     public float fillOpacity = ${config.fillOpacity.toFixed(2)}f;
     public int scanIntervalTicks = ${config.scanIntervalTicks};
 
+    // --- Kopacz (Auto Miner) ---
+    public boolean minerEnabled = ${config.minerEnabled ?? false};
+    /** "nearest_ore", "strip_mine", "branch_mine", "tunnel_3x3" */
+    public String minerMode = "${config.minerMode ?? 'nearest_ore'}";
+    public boolean minerAutoPickaxe = ${config.minerAutoPickaxe ?? true};
+    public boolean minerAvoidLava = ${config.minerAvoidLava ?? true};
+    public boolean minerLogoutOnDamage = ${config.minerLogoutOnDamage ?? true};
+    /** Próg obrażeń w sercach (3.0 = 3 serca = 6 HP) */
+    public float minerMaxDamageHearts = ${Math.max(0.5, Math.min(9.5, config.minerMaxDamageHearts ?? 3.0)).toFixed(1)}f;
+    public List<String> minerTargets = new ArrayList<>(defaultMinerTargets());
+
+    // --- Auto Log ---
+    public boolean autoLogEnabled = ${config.autoLogEnabled ?? false};
+    /** Od ilu kratek ma automatycznie wylogować przy wykryciu obcego gracza */
+    public int autoLogRadius = ${Math.max(4, Math.min(128, config.autoLogRadius ?? 24))};
+    /** Lista nicków graczy, od których NIE ma logać */
+    public List<String> autoLogWhitelist = new ArrayList<>();
+
     /** Mapa ID bloku -> kolor HEX, np. "minecraft:diamond_ore": "#22D3EE" */
     public Map<String, String> highlightedBlocks = new LinkedHashMap<>();
+
+    public static List<String> defaultMinerTargets() {
+        return Arrays.asList(
+                "minecraft:diamond_ore",
+                "minecraft:deepslate_diamond_ore",
+                "minecraft:emerald_ore",
+                "minecraft:deepslate_emerald_ore",
+                "minecraft:gold_ore",
+                "minecraft:deepslate_gold_ore",
+                "minecraft:iron_ore",
+                "minecraft:deepslate_iron_ore",
+                "minecraft:ancient_debris"
+        );
+    }
 
     public static ModConfig createDefault() {
         ModConfig config = new ModConfig();
 ${defaultBlocksMapJava}
+        config.minerTargets = new ArrayList<>();
+${minerTargetsJava}
+        config.autoLogWhitelist = new ArrayList<>();
+${whitelistJava}
         return config;
     }
 
@@ -618,6 +737,34 @@ ${defaultBlocksMapJava}
                     if (loaded.highlightedBlocks == null) {
                         loaded.highlightedBlocks = new LinkedHashMap<>();
                     }
+                    if (loaded.playersColor == null || loaded.playersColor.isBlank()) {
+                        loaded.playersColor = "#FF4D6D";
+                    }
+                    loaded.playerBoxExpand = Math.max(0.0f, Math.min(1.0f, loaded.playerBoxExpand));
+                    loaded.scanRadius = Math.max(8, Math.min(64, loaded.scanRadius));
+                    if (loaded.playerScanRadius <= 0) {
+                        loaded.playerScanRadius = 64;
+                    }
+                    loaded.playerScanRadius = Math.max(8, Math.min(128, loaded.playerScanRadius));
+
+                    if (loaded.minerMode == null || loaded.minerMode.isBlank()) {
+                        loaded.minerMode = "nearest_ore";
+                    }
+                    if (loaded.minerMaxDamageHearts <= 0.0f) {
+                        loaded.minerMaxDamageHearts = 3.0f;
+                    }
+                    loaded.minerMaxDamageHearts = Math.max(0.5f, Math.min(9.5f, loaded.minerMaxDamageHearts));
+                    if (loaded.minerTargets == null) {
+                        loaded.minerTargets = new ArrayList<>(defaultMinerTargets());
+                    }
+
+                    if (loaded.autoLogRadius <= 0) {
+                        loaded.autoLogRadius = 24;
+                    }
+                    loaded.autoLogRadius = Math.max(4, Math.min(128, loaded.autoLogRadius));
+                    if (loaded.autoLogWhitelist == null) {
+                        loaded.autoLogWhitelist = new ArrayList<>();
+                    }
                     return loaded;
                 }
             } catch (IOException ignored) {
@@ -626,6 +773,16 @@ ${defaultBlocksMapJava}
         ModConfig def = createDefault();
         def.save();
         return def;
+    }
+
+    public boolean isWhitelisted(String playerName) {
+        if (playerName == null || playerName.isBlank()) return false;
+        for (String nick : autoLogWhitelist) {
+            if (nick != null && nick.trim().equalsIgnoreCase(playerName.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void save() {
@@ -659,6 +816,534 @@ ${defaultBlocksMapJava}
         } catch (Exception e) {
             return 0xFF22D3EE;
         }
+    }
+}
+`,
+    },
+    {
+      path: 'src/main/java/pl/deepglow/auto/AutoLogout.java',
+      language: 'java',
+      description: 'Automatyczne wylogowanie przy zbliżeniu się obcego gracza (z białą listą nicków)',
+      content: `package pl.deepglow.auto;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.text.Text;
+import pl.deepglow.DeepGlowClient;
+import pl.deepglow.config.ModConfig;
+
+import java.util.Locale;
+
+public final class AutoLogout {
+    private static boolean disconnecting = false;
+
+    private AutoLogout() {}
+
+    public static void reset() {
+        disconnecting = false;
+    }
+
+    public static void tick(MinecraftClient client) {
+        ModConfig config = DeepGlowClient.CONFIG;
+        if (config == null || !config.autoLogEnabled || client.player == null || client.world == null) {
+            return;
+        }
+        if (disconnecting) return;
+
+        double maxDist = Math.max(4, Math.min(128, config.autoLogRadius));
+        double maxDistSq = maxDist * maxDist;
+
+        for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
+            if (p == client.player) continue;
+
+            String scoreboardName = p.getNameForScoreboard();
+            String displayName = p.getName().getString();
+            if (config.isWhitelisted(scoreboardName) || config.isWhitelisted(displayName)) {
+                continue;
+            }
+
+            double distSq = client.player.squaredDistanceTo(p);
+            if (distSq <= maxDistSq) {
+                double dist = Math.sqrt(distSq);
+                String reason = String.format(
+                        Locale.ROOT,
+                        "§c[DeepGlow Auto Log] §fWykryto gracza §e%s §f(%.1f kr. ≤ %d kr.)",
+                        scoreboardName,
+                        dist,
+                        config.autoLogRadius
+                );
+                disconnect(client, reason);
+                return;
+            }
+        }
+    }
+
+    public static void disconnect(MinecraftClient client, String reason) {
+        disconnecting = true;
+        AutoMiner.releaseMovementKeys(client);
+        if (client.getNetworkHandler() != null && client.getNetworkHandler().getConnection() != null) {
+            client.getNetworkHandler().getConnection().disconnect(Text.literal(reason));
+        }
+    }
+}
+`,
+    },
+    {
+      path: 'src/main/java/pl/deepglow/auto/AutoMiner.java',
+      language: 'java',
+      description: 'Automatyczny kopacz rud: wybór najlepszego kilofa, unikanie lawy, auto-log po obrażeniach, 4 tryby',
+      content: `package pl.deepglow.auto;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.FluidTags;
+import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import pl.deepglow.DeepGlowClient;
+import pl.deepglow.config.ModConfig;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+public final class AutoMiner {
+    private static final double REACH_DISTANCE = 4.3;
+    private static final int DAMAGE_WINDOW_TICKS = 30;
+    private static final int ORE_SCAN_RADIUS = 10;
+
+    private static BlockPos currentTarget = null;
+    private static BlockPos anchorPos = null;
+    private static Direction miningDirection = Direction.NORTH;
+    private static int branchTimer = 0;
+    private static int branchSide = 1;
+    private static int swapCooldown = 0;
+    private static int stuckTicks = 0;
+    private static Vec3d lastPlayerPos = null;
+
+    private static ClientWorld trackedWorld = null;
+    private static float lastHealth = -1.0f;
+    private static float windowDamage = 0.0f;
+    private static int damageWindowTimer = 0;
+
+    private AutoMiner() {}
+
+    public static void reset(MinecraftClient client) {
+        currentTarget = null;
+        anchorPos = null;
+        lastPlayerPos = null;
+        trackedWorld = null;
+        lastHealth = -1.0f;
+        windowDamage = 0.0f;
+        damageWindowTimer = 0;
+        stuckTicks = 0;
+        swapCooldown = 0;
+        branchTimer = 0;
+        releaseMovementKeys(client);
+    }
+
+    public static void stop(MinecraftClient client) {
+        currentTarget = null;
+        anchorPos = null;
+        stuckTicks = 0;
+        releaseMovementKeys(client);
+    }
+
+    public static void releaseMovementKeys(MinecraftClient client) {
+        if (client == null || client.options == null) return;
+        client.options.forwardKey.setPressed(false);
+        client.options.jumpKey.setPressed(false);
+        client.options.sneakKey.setPressed(false);
+    }
+
+    public static void tick(MinecraftClient client) {
+        ModConfig config = DeepGlowClient.CONFIG;
+        if (config == null || client.player == null || client.world == null || client.interactionManager == null) {
+            releaseMovementKeys(client);
+            return;
+        }
+
+        if (trackedWorld != client.world) {
+            trackedWorld = client.world;
+            lastHealth = client.player.getHealth() + client.player.getAbsorptionAmount();
+            windowDamage = 0.0f;
+            damageWindowTimer = 0;
+            anchorPos = null;
+            currentTarget = null;
+        }
+
+        if (swapCooldown > 0) swapCooldown--;
+
+        if (!config.minerEnabled) {
+            if (currentTarget != null || anchorPos != null) {
+                stop(client);
+            }
+            lastHealth = client.player.getHealth() + client.player.getAbsorptionAmount();
+            return;
+        }
+
+        // 1. Ochrona przed obrażeniami (np. > 3 serca = 6 HP)
+        if (checkDamageLogout(client, config)) {
+            return;
+        }
+
+        if (client.currentScreen != null) {
+            releaseMovementKeys(client);
+            return;
+        }
+
+        ClientPlayerEntity player = client.player;
+        ClientWorld world = client.world;
+
+        if (anchorPos == null) {
+            anchorPos = player.getBlockPos();
+            miningDirection = player.getHorizontalFacing();
+            branchTimer = 0;
+        }
+
+        // 2. Jeśli stoimy zbyt blisko lawy, zatrzymaj ruch
+        if (config.minerAvoidLava && isLavaHazardAt(world, player.getBlockPos())) {
+            releaseMovementKeys(client);
+            currentTarget = null;
+            return;
+        }
+
+        // 3. Wybierz cel kopania zgodnie z aktywnym trybem
+        if (currentTarget == null || !isMineableTarget(world, currentTarget, config)) {
+            currentTarget = pickNextTarget(world, player, config);
+        }
+
+        if (currentTarget == null) {
+            if (!"nearest_ore".equals(config.minerMode) && (!config.minerAvoidLava || !isForwardUnsafe(world, player))) {
+                client.options.forwardKey.setPressed(true);
+                client.options.jumpKey.setPressed(player.horizontalCollision);
+                checkStuck(player);
+            } else {
+                releaseMovementKeys(client);
+            }
+            return;
+        }
+
+        // 4. Wybierz najlepszy kilof z ekwipunku (pasek + plecak)
+        if (config.minerAutoPickaxe) {
+            selectBestPickaxe(client, world.getBlockState(currentTarget));
+        }
+
+        // 5. Obróć się w stronę celu
+        Vec3d targetCenter = Vec3d.ofCenter(currentTarget);
+        lookAt(player, targetCenter);
+
+        double dist = player.getEyePos().distanceTo(targetCenter);
+        if (dist > REACH_DISTANCE) {
+            if (config.minerAvoidLava && isForwardUnsafe(world, player)) {
+                releaseMovementKeys(client);
+                currentTarget = null;
+                return;
+            }
+            client.options.forwardKey.setPressed(true);
+            client.options.jumpKey.setPressed(player.horizontalCollision);
+            checkStuck(player);
+            return;
+        }
+
+        releaseMovementKeys(client);
+        stuckTicks = 0;
+
+        Direction hitDir = getBestFace(player.getEyePos(), targetCenter);
+        client.interactionManager.updateBlockBreakingProgress(currentTarget, hitDir);
+        player.swingHand(Hand.MAIN_HAND);
+    }
+
+    private static boolean checkDamageLogout(MinecraftClient client, ModConfig config) {
+        ClientPlayerEntity player = client.player;
+        float currentHp = player.getHealth() + player.getAbsorptionAmount();
+
+        if (damageWindowTimer > 0) {
+            damageWindowTimer--;
+            if (damageWindowTimer == 0) {
+                windowDamage = 0.0f;
+            }
+        }
+
+        if (lastHealth > 0.0f && currentHp < lastHealth) {
+            float delta = lastHealth - currentHp;
+            windowDamage += delta;
+            damageWindowTimer = DAMAGE_WINDOW_TICKS;
+
+            float thresholdHp = Math.max(0.5f, config.minerMaxDamageHearts) * 2.0f;
+            if (config.minerLogoutOnDamage && (delta > thresholdHp || windowDamage > thresholdHp)) {
+                float heartsLost = Math.max(delta, windowDamage) / 2.0f;
+                config.minerEnabled = false;
+                config.save();
+                String reason = String.format(
+                        Locale.ROOT,
+                        "§c[DeepGlow Kopacz] §fOtrzymano %.1f serc obrażeń (limit: %.1f) — wylogowano dla bezpieczeństwa.",
+                        heartsLost,
+                        config.minerMaxDamageHearts
+                );
+                lastHealth = currentHp;
+                windowDamage = 0.0f;
+                AutoLogout.disconnect(client, reason);
+                return true;
+            }
+        }
+
+        lastHealth = currentHp;
+        return false;
+    }
+
+    private static BlockPos pickNextTarget(ClientWorld world, ClientPlayerEntity player, ModConfig config) {
+        String mode = config.minerMode != null ? config.minerMode : "nearest_ore";
+
+        if ("nearest_ore".equals(mode)) {
+            BlockPos ore = findNearestOre(world, player, config, ORE_SCAN_RADIUS);
+            if (ore != null) return ore;
+            return pickTunnelBlock(world, player, config, false);
+        }
+
+        BlockPos closeOre = findNearestOre(world, player, config, 4);
+        if (closeOre != null) return closeOre;
+
+        if ("tunnel_3x3".equals(mode)) {
+            return pickTunnelBlock(world, player, config, true);
+        }
+
+        if ("branch_mine".equals(mode)) {
+            branchTimer++;
+            if (branchTimer >= 18) {
+                branchTimer = 0;
+                Direction branchDir = branchSide > 0 ? miningDirection.rotateYClockwise() : miningDirection.rotateYCounterclockwise();
+                branchSide = -branchSide;
+                BlockPos feet = player.getBlockPos().offset(branchDir, 1);
+                BlockPos head = feet.up();
+                if (isMineableTarget(world, head, config)) return head;
+                if (isMineableTarget(world, feet, config)) return feet;
+            }
+            return pickTunnelBlock(world, player, config, false);
+        }
+
+        return pickTunnelBlock(world, player, config, false);
+    }
+
+    private static BlockPos findNearestOre(ClientWorld world, ClientPlayerEntity player, ModConfig config, int radius) {
+        Set<String> targetIds = new HashSet<>(config.minerTargets);
+        if (targetIds.isEmpty()) return null;
+
+        BlockPos origin = player.getBlockPos();
+        BlockPos best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        BlockPos.Mutable cursor = new BlockPos.Mutable();
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -Math.min(6, radius); dy <= Math.min(6, radius); dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    if (!world.isChunkLoaded(cursor.getX() >> 4, cursor.getZ() >> 4)) continue;
+
+                    BlockState state = world.getBlockState(cursor);
+                    if (state.isAir()) continue;
+                    Identifier id = Registries.BLOCK.getId(state.getBlock());
+                    if (!targetIds.contains(id.toString())) continue;
+                    if (config.minerAvoidLava && hasAdjacentLava(world, cursor)) continue;
+
+                    double distSq = player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(cursor));
+                    if (distSq < bestDistSq) {
+                        bestDistSq = distSq;
+                        best = cursor.toImmutable();
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static BlockPos pickTunnelBlock(ClientWorld world, ClientPlayerEntity player, ModConfig config, boolean wide3x3) {
+        BlockPos base = player.getBlockPos();
+        Direction forward = miningDirection;
+        Direction right = forward.rotateYClockwise();
+
+        int maxDepth = wide3x3 ? 2 : 3;
+        for (int d = 1; d <= maxDepth; d++) {
+            if (wide3x3) {
+                for (int dy = 2; dy >= 0; dy--) {
+                    for (int side = -1; side <= 1; side++) {
+                        BlockPos pos = base.offset(forward, d).offset(right, side).up(dy);
+                        if (isMineableTarget(world, pos, config)) return pos;
+                    }
+                }
+            } else {
+                BlockPos head = base.offset(forward, d).up();
+                BlockPos feet = base.offset(forward, d);
+                if (isMineableTarget(world, head, config)) return head;
+                if (isMineableTarget(world, feet, config)) return feet;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isMineableTarget(ClientWorld world, BlockPos pos, ModConfig config) {
+        if (!world.isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)) return false;
+        BlockState state = world.getBlockState(pos);
+        if (state.isAir()) return false;
+        Block block = state.getBlock();
+        if (block == Blocks.BEDROCK || block == Blocks.WATER || block == Blocks.LAVA) return false;
+        if (!state.getFluidState().isEmpty()) return false;
+        if (state.getHardness(world, pos) < 0.0f) return false;
+        if (config.minerAvoidLava && hasAdjacentLava(world, pos)) return false;
+        return true;
+    }
+
+    private static boolean hasAdjacentLava(ClientWorld world, BlockPos pos) {
+        for (Direction dir : Direction.values()) {
+            BlockPos neighbor = pos.offset(dir);
+            if (!world.isChunkLoaded(neighbor.getX() >> 4, neighbor.getZ() >> 4)) continue;
+            if (world.getFluidState(neighbor).isIn(FluidTags.LAVA)
+                    || world.getBlockState(neighbor).getBlock() == Blocks.LAVA) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLavaHazardAt(ClientWorld world, BlockPos pos) {
+        return world.getFluidState(pos).isIn(FluidTags.LAVA)
+                || world.getFluidState(pos.down()).isIn(FluidTags.LAVA)
+                || world.getFluidState(pos.up()).isIn(FluidTags.LAVA);
+    }
+
+    private static boolean isForwardUnsafe(ClientWorld world, ClientPlayerEntity player) {
+        Direction dir = player.getHorizontalFacing();
+        BlockPos front = player.getBlockPos().offset(dir);
+        return isLavaHazardAt(world, front)
+                || hasAdjacentLava(world, front)
+                || (world.isAir(front.down()) && world.isAir(front.down(2)) && world.isAir(front.down(3)));
+    }
+
+    private static void checkStuck(ClientPlayerEntity player) {
+        Vec3d current = new Vec3d(player.getX(), player.getY(), player.getZ());
+        if (lastPlayerPos != null && current.squaredDistanceTo(lastPlayerPos) < 0.002) {
+            stuckTicks++;
+            if (stuckTicks > 35) {
+                currentTarget = null;
+                stuckTicks = 0;
+            }
+        } else {
+            stuckTicks = 0;
+        }
+        lastPlayerPos = current;
+    }
+
+    private static void selectBestPickaxe(MinecraftClient client, BlockState targetState) {
+        ClientPlayerEntity player = client.player;
+        if (player == null || client.interactionManager == null) return;
+
+        int bestHotbarSlot = -1;
+        float bestHotbarScore = -1.0f;
+
+        for (int i = 0; i < 9; i++) {
+            float score = scorePickaxe(player.getInventory().getStack(i), targetState);
+            if (score > bestHotbarScore) {
+                bestHotbarScore = score;
+                bestHotbarSlot = i;
+            }
+        }
+
+        if (swapCooldown <= 0) {
+            int bestInvSlot = -1;
+            float bestInvScore = bestHotbarScore + 1.0f;
+            for (int i = 9; i < 36; i++) {
+                float score = scorePickaxe(player.getInventory().getStack(i), targetState);
+                if (score > bestInvScore) {
+                    bestInvScore = score;
+                    bestInvSlot = i;
+                }
+            }
+            if (bestInvSlot != -1) {
+                int targetHotbar = bestHotbarSlot >= 0 ? bestHotbarSlot : ${getSelectedSlotExpr};
+                client.interactionManager.clickSlot(
+                        player.playerScreenHandler.syncId,
+                        bestInvSlot,
+                        targetHotbar,
+                        SlotActionType.SWAP,
+                        player
+                );
+                ${setSelectedSlotStmt('targetHotbar')}
+                swapCooldown = 12;
+                return;
+            }
+        }
+
+        if (bestHotbarSlot >= 0 && bestHotbarSlot != ${getSelectedSlotExpr}) {
+            ${setSelectedSlotStmt('bestHotbarSlot')}
+        }
+    }
+
+    private static float scorePickaxe(ItemStack stack, BlockState targetState) {
+        if (stack == null || stack.isEmpty()) return -1.0f;
+        String path = Registries.ITEM.getId(stack.getItem()).getPath();
+        boolean isPickaxe = stack.isIn(ItemTags.PICKAXES) || path.endsWith("_pickaxe");
+        if (!isPickaxe) return -1.0f;
+
+        if (stack.isDamageable()) {
+            int remaining = stack.getMaxDamage() - stack.getDamage();
+            if (remaining <= 4) return -1.0f;
+        }
+
+        float speed = stack.getMiningSpeedMultiplier(targetState);
+        float tierBonus = switch (path) {
+            case "netherite_pickaxe" -> 120.0f;
+            case "diamond_pickaxe" -> 90.0f;
+            case "iron_pickaxe" -> 60.0f;
+            case "copper_pickaxe" -> 45.0f;
+            case "stone_pickaxe" -> 35.0f;
+            case "golden_pickaxe" -> 25.0f;
+            case "wooden_pickaxe" -> 15.0f;
+            default -> 40.0f;
+        };
+
+        float durabilityBonus = stack.isDamageable()
+                ? (stack.getMaxDamage() - stack.getDamage()) / (float) Math.max(1, stack.getMaxDamage())
+                : 1.0f;
+        return tierBonus + speed + durabilityBonus * 2.0f;
+    }
+
+    private static void lookAt(ClientPlayerEntity player, Vec3d target) {
+        double dx = target.x - player.getX();
+        double dy = target.y - player.getEyeY();
+        double dz = target.z - player.getZ();
+        double distXZ = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, distXZ));
+        player.setYaw(yaw);
+        player.setPitch(MathHelper.clamp(pitch, -90.0f, 90.0f));
+    }
+
+    private static Direction getBestFace(Vec3d eye, Vec3d blockCenter) {
+        double dx = eye.x - blockCenter.x;
+        double dy = eye.y - blockCenter.y;
+        double dz = eye.z - blockCenter.z;
+        double ax = Math.abs(dx);
+        double ay = Math.abs(dy);
+        double az = Math.abs(dz);
+        if (ay >= ax && ay >= az) {
+            return dy >= 0 ? Direction.UP : Direction.DOWN;
+        }
+        if (ax >= az) {
+            return dx >= 0 ? Direction.EAST : Direction.WEST;
+        }
+        return dz >= 0 ? Direction.SOUTH : Direction.NORTH;
     }
 }
 `,
@@ -1090,13 +1775,16 @@ public class UndergroundHighlighter {
                             rgb[0], rgb[1], rgb[2], alpha);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
                     double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
                     double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxQuads(fillConsumer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], Math.max(0.14f, alpha));
@@ -1117,13 +1805,16 @@ public class UndergroundHighlighter {
                             rgb[0], rgb[1], rgb[2], 0.95f);
                 }
             }
-            if (drawPlayers) {
+            if (drawPlayers && client.player != null) {
+                double maxDistSq = (double) config.playerScanRadius * config.playerScanRadius;
+                double expand = Math.max(0.0f, Math.min(1.0f, config.playerBoxExpand));
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
+                    if (client.player.squaredDistanceTo(p) > maxDistSq) continue;
                     double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
                     double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
                     double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
-                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(expand);
                     addBoxEdges(lineConsumer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], 1.0f);
@@ -1558,7 +2249,7 @@ ${finalRenderMethod}
     {
       path: 'src/main/java/pl/deepglow/gui/BlockHighlighterScreen.java',
       language: 'java',
-      description: 'Wbudowane GUI w grze: wyszukiwarka, lista wszystkich bloków, wybór koloru',
+      description: 'Nowe 3-zakładkowe GUI w grze: Wyświetlacz, Kopacz, Auto Log',
       content:
         config.mcVersion === '1.21.11'
           ? `package pl.deepglow.gui;
@@ -1581,6 +2272,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import pl.deepglow.DeepGlowClient;
+import pl.deepglow.auto.AutoMiner;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.render.UndergroundHighlighter;
 
@@ -1594,13 +2286,35 @@ public class BlockHighlighterScreen extends Screen {
             "#22D3EE", "#10B981", "#FACC15", "#FB923C", "#EF4444", "#A855F7", "#EC4899", "#3B82F6"
     };
 
+    private static final String[][] MINER_ORE_PRESETS = {
+            {"Diament", "minecraft:diamond_ore"},
+            {"Łup. diament", "minecraft:deepslate_diamond_ore"},
+            {"Szmaragd", "minecraft:emerald_ore"},
+            {"Złoto", "minecraft:gold_ore"},
+            {"Żelazo", "minecraft:iron_ore"},
+            {"Szczątki", "minecraft:ancient_debris"},
+            {"Miedź", "minecraft:copper_ore"},
+            {"Redstone", "minecraft:redstone_ore"}
+    };
+
     private final Screen parent;
     private final List<BlockEntryData> allBlocks = new ArrayList<>();
+
     private TextFieldWidget searchField;
     private TextFieldWidget colorField;
+    private TextFieldWidget playerColorField;
+    private TextFieldWidget whitelistField;
+
     private BlockListWidget blockList;
+    private WhitelistWidget whitelistWidget;
+
     private boolean onlySelected = false;
+    private int activeTab = 0; // 0 = Wyświetlacz, 1 = Kopacz, 2 = Auto Log
+    private int displaySubTab = 0; // 0 = Bloki, 1 = Zasięgi i ESP
     private String selectedBlockId = null;
+    private String lastSearch = "";
+    private String lastNick = "";
+    private String activeColorHex = "#22D3EE";
 
     private record BlockEntryData(Block block, String id, String displayName) {}
 
@@ -1617,14 +2331,108 @@ public class BlockHighlighterScreen extends Screen {
         allBlocks.sort(Comparator.comparing(BlockEntryData::displayName, String.CASE_INSENSITIVE_ORDER));
     }
 
+    private void switchTab(int tab) {
+        saveInputs();
+        this.activeTab = tab;
+        this.clearChildren();
+        this.init();
+    }
+
+    private void switchDisplaySubTab(int subTab) {
+        saveInputs();
+        this.displaySubTab = subTab;
+        this.clearChildren();
+        this.init();
+    }
+
+    private void saveInputs() {
+        if (this.searchField != null) this.lastSearch = this.searchField.getText();
+        if (this.whitelistField != null) this.lastNick = this.whitelistField.getText();
+    }
+
+    private int panelWidth() {
+        return Math.min(560, this.width - 28);
+    }
+
+    private int panelLeft() {
+        return (this.width - panelWidth()) / 2;
+    }
+
     @Override
     protected void init() {
-        int panelWidth = Math.min(480, this.width - 28);
-        int left = (this.width - panelWidth) / 2;
+        int pw = panelWidth();
+        int left = panelLeft();
+        ModConfig c = DeepGlowClient.CONFIG;
 
-        this.searchField = new TextFieldWidget(this.textRenderer, left, 32, panelWidth - 118, 20, Text.literal("Szukaj bloku"));
-        this.searchField.setPlaceholder(Text.literal("Szukaj (np. diamond, złoto, skrzynia)..."));
-        this.searchField.setChangedListener(text -> rebuildList());
+        int tabY = 26;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 0 ? "▸ Wyświetlacz" : "Wyświetlacz"),
+                btn -> switchTab(0)
+        ).dimensions(left + 10, tabY, 106, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 1 ? "▸ Kopacz" : "Kopacz"),
+                btn -> switchTab(1)
+        ).dimensions(left + 120, tabY, 82, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 2 ? "▸ Auto Log" : "Auto Log"),
+                btn -> switchTab(2)
+        ).dimensions(left + 206, tabY, 84, 20).build());
+
+        if (activeTab == 0) {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal(displaySubTab == 0 ? "● Bloki (" + c.highlightedBlocks.size() + ")" : "Bloki (" + c.highlightedBlocks.size() + ")"),
+                    btn -> switchDisplaySubTab(0)
+            ).dimensions(left + pw - 204, tabY, 94, 20).build());
+
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal(displaySubTab == 1 ? "● Zasięgi / ESP" : "Zasięgi / ESP"),
+                    btn -> switchDisplaySubTab(1)
+            ).dimensions(left + pw - 106, tabY, 96, 20).build());
+        } else if (activeTab == 1) {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal("Kopacz: " + (c.minerEnabled ? "WŁ" : "WYŁ")),
+                    btn -> {
+                        c.minerEnabled = !c.minerEnabled;
+                        if (!c.minerEnabled) AutoMiner.stop(this.client);
+                        c.save();
+                        btn.setMessage(Text.literal("Kopacz: " + (c.minerEnabled ? "WŁ" : "WYŁ")));
+                    }
+            ).dimensions(left + pw - 114, tabY, 104, 20).build());
+        } else {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal("Auto Log: " + (c.autoLogEnabled ? "WŁ" : "WYŁ")),
+                    btn -> {
+                        c.autoLogEnabled = !c.autoLogEnabled;
+                        c.save();
+                        btn.setMessage(Text.literal("Auto Log: " + (c.autoLogEnabled ? "WŁ" : "WYŁ")));
+                    }
+            ).dimensions(left + pw - 118, tabY, 108, 20).build());
+        }
+
+        if (activeTab == 0) {
+            if (displaySubTab == 0) {
+                initBlocksSubTab(left, pw, c);
+            } else {
+                initDisplaySettingsSubTab(left, pw, c);
+            }
+        } else if (activeTab == 1) {
+            initMinerTab(left, pw, c);
+        } else {
+            initAutoLogTab(left, pw, c);
+        }
+    }
+
+    private void initBlocksSubTab(int left, int pw, ModConfig c) {
+        int searchY = 56;
+        this.searchField = new TextFieldWidget(this.textRenderer, left + 10, searchY, pw - 196, 20, Text.literal("Szukaj bloku"));
+        this.searchField.setPlaceholder(Text.literal("Szukaj bloku (diament, skrzynia, shulker)..."));
+        this.searchField.setText(lastSearch);
+        this.searchField.setChangedListener(text -> {
+            lastSearch = text;
+            rebuildList();
+        });
         this.addDrawableChild(this.searchField);
 
         this.addDrawableChild(ButtonWidget.builder(
@@ -1634,21 +2442,34 @@ public class BlockHighlighterScreen extends Screen {
                     btn.setMessage(Text.literal(onlySelected ? "Wybrane: TAK" : "Wybrane: WSZ."));
                     rebuildList();
                 }
-        ).dimensions(left + panelWidth - 112, 32, 112, 20).build());
+        ).dimensions(left + pw - 180, searchY, 102, 20).build());
 
-        this.blockList = new BlockListWidget(this.client, this.width, this.height - 134, 58, 26);
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Wyczyść"),
+                btn -> {
+                    c.highlightedBlocks.clear();
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                    rebuildList();
+                }
+        ).dimensions(left + pw - 74, searchY, 64, 20).build());
+
+        int listTop = 84;
+        int listHeight = Math.max(80, this.height - 154);
+        this.blockList = new BlockListWidget(this.client, pw - 20, listHeight, listTop, 28);
+        this.blockList.setX(left + 10);
         this.addSelectableChild(this.blockList);
         rebuildList();
 
-        int bottomY = this.height - 68;
-        this.colorField = new TextFieldWidget(this.textRenderer, left, bottomY, 84, 20, Text.literal("Kolor HEX"));
-        this.colorField.setText("#22D3EE");
+        int colorY = this.height - 62;
+        this.colorField = new TextFieldWidget(this.textRenderer, left + 10, colorY, 78, 20, Text.literal("Kolor HEX"));
+        this.colorField.setText(activeColorHex);
         this.colorField.setChangedListener(hex -> {
-            if (selectedBlockId != null && hex.matches("^#?[0-9a-fA-F]{6}$")) {
-                String normalized = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
-                if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(selectedBlockId)) {
-                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, normalized);
-                    DeepGlowClient.CONFIG.save();
+            if (hex.matches("^#?[0-9a-fA-F]{6}$")) {
+                activeColorHex = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
+                if (selectedBlockId != null && c.highlightedBlocks.containsKey(selectedBlockId)) {
+                    c.highlightedBlocks.put(selectedBlockId, activeColorHex);
+                    c.save();
                 }
             }
         });
@@ -1656,90 +2477,420 @@ public class BlockHighlighterScreen extends Screen {
 
         for (int i = 0; i < COLOR_PRESETS.length; i++) {
             final String hex = COLOR_PRESETS[i];
-            int bx = left + 92 + i * 22;
+            int bx = left + 96 + i * 22;
             this.addDrawableChild(ButtonWidget.builder(Text.literal(""), btn -> {
+                activeColorHex = hex;
                 this.colorField.setText(hex);
                 if (selectedBlockId != null) {
-                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, hex);
-                    DeepGlowClient.CONFIG.save();
+                    c.highlightedBlocks.put(selectedBlockId, hex);
+                    c.save();
                 }
-            }).dimensions(bx, bottomY, 18, 20).build());
+            }).dimensions(bx, colorY, 18, 20).build());
         }
 
-        int actionsY = this.height - 38;
+        int actionsY = this.height - 34;
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Bloki: " + (DeepGlowClient.CONFIG.enabled ? "WŁ" : "WYŁ")),
+                Text.literal("Bloki: " + (c.enabled ? "WŁ" : "WYŁ")),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
                     c.enabled = !c.enabled;
                     c.save();
                     UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Bloki: " + (c.enabled ? "WŁ" : "WYŁ")));
                 }
-        ).dimensions(left, actionsY, 68, 20).build());
+        ).dimensions(left + 10, actionsY, 82, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Gracze: " + (DeepGlowClient.CONFIG.highlightPlayers ? "WŁ" : "WYŁ")),
+                Text.literal("Gracze: " + (c.highlightPlayers ? "WŁ" : "WYŁ")),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
                     c.highlightPlayers = !c.highlightPlayers;
                     c.save();
                     btn.setMessage(Text.literal("Gracze: " + (c.highlightPlayers ? "WŁ" : "WYŁ")));
                 }
-        ).dimensions(left + 72, actionsY, 76, 20).build());
+        ).dimensions(left + 96, actionsY, 86, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Ziemia: " + modeLabel(DeepGlowClient.CONFIG.undergroundMode)),
+                Text.literal("Ziemia: " + modeLabel(c.undergroundMode)),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
-                    c.undergroundMode = switch (c.undergroundMode) {
-                        case "buried" -> "below_y";
-                        case "below_y" -> "both";
-                        case "both" -> "all";
-                        default -> "buried";
-                    };
+                    c.undergroundMode = nextMode(c.undergroundMode);
                     c.save();
                     UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
                 }
-        ).dimensions(left + 152, actionsY, 100, 20).build());
-
-        this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Styl: " + styleLabel(DeepGlowClient.CONFIG.highlightStyle)),
-                btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
-                    c.highlightStyle = switch (c.highlightStyle) {
-                        case "outline" -> "filled";
-                        case "filled" -> "both";
-                        default -> "outline";
-                    };
-                    c.save();
-                    btn.setMessage(Text.literal("Styl: " + styleLabel(c.highlightStyle)));
-                }
-        ).dimensions(left + 256, actionsY, 68, 20).build());
-
-        this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Wyczyść"),
-                btn -> {
-                    DeepGlowClient.CONFIG.highlightedBlocks.clear();
-                    DeepGlowClient.CONFIG.save();
-                    UndergroundHighlighter.invalidateCache();
-                    rebuildList();
-                }
-        ).dimensions(left + panelWidth - 134, actionsY, 64, 20).build());
+        ).dimensions(left + 186, actionsY, 118, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
                 Text.literal("Gotowe"),
-                btn -> {
-                    DeepGlowClient.CONFIG.save();
-                    if (this.client != null) {
-                        UndergroundHighlighter.rescan(this.client);
-                        this.client.setScreen(this.parent);
-                    }
-                }
-        ).dimensions(left + panelWidth - 66, actionsY, 66, 20).build());
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
 
         this.setInitialFocus(this.searchField);
+    }
+
+    private void initDisplaySettingsSubTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 146;
+        int y = 62;
+        int step = 24;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.scanRadius = Math.max(8, c.scanRadius - 4);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.scanRadius = Math.min(64, c.scanRadius + 4);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.playerScanRadius = Math.max(8, c.playerScanRadius - 8);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.playerScanRadius = Math.min(128, c.playerScanRadius + 8);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(modeLabel(c.undergroundMode)),
+                btn -> {
+                    c.undergroundMode = nextMode(c.undergroundMode);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                    btn.setMessage(Text.literal(modeLabel(c.undergroundMode)));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.maxY = Math.max(-64, c.maxY - 8);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.maxY = Math.min(320, c.maxY + 8);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Styl: " + styleLabel(c.highlightStyle)),
+                btn -> {
+                    c.highlightStyle = nextStyle(c.highlightStyle);
+                    c.save();
+                    btn.setMessage(Text.literal("Styl: " + styleLabel(c.highlightStyle)));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.throughWalls ? "WŁ (X-Ray)" : "WYŁ"),
+                btn -> {
+                    c.throughWalls = !c.throughWalls;
+                    c.save();
+                    btn.setMessage(Text.literal(c.throughWalls ? "WŁ (X-Ray)" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.fillOpacity = Math.max(0.05f, Math.round((c.fillOpacity - 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.fillOpacity = Math.min(0.65f, Math.round((c.fillOpacity + 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step + 6;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.playerBoxExpand = Math.max(0.0f, Math.round((c.playerBoxExpand - 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX - 42, y, 26, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.playerBoxExpand = Math.min(1.0f, Math.round((c.playerBoxExpand + 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 56, y, 26, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Reset"),
+                btn -> {
+                    c.playerBoxExpand = 0.06f;
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 86, y, 44, 20).build());
+        y += step;
+
+        this.playerColorField = new TextFieldWidget(this.textRenderer, rightCtrlX, y, 130, 20, Text.literal("Kolor graczy"));
+        this.playerColorField.setText(c.playersColor);
+        this.playerColorField.setChangedListener(hex -> {
+            if (hex.matches("^#?[0-9a-fA-F]{6}$")) {
+                c.playersColor = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
+                c.save();
+            }
+        });
+        this.addDrawableChild(this.playerColorField);
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("← Lista bloków"),
+                btn -> switchDisplaySubTab(0)
+        ).dimensions(left + 10, actionsY, 118, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+    }
+
+    private void initMinerTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 156;
+        int y = 62;
+        int step = 25;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(minerModeLabel(c.minerMode)),
+                btn -> {
+                    c.minerMode = nextMinerMode(c.minerMode);
+                    c.save();
+                    btn.setMessage(Text.literal(minerModeLabel(c.minerMode)));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerAutoPickaxe ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerAutoPickaxe = !c.minerAutoPickaxe;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerAutoPickaxe ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerAvoidLava ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerAvoidLava = !c.minerAvoidLava;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerAvoidLava ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerLogoutOnDamage ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerLogoutOnDamage = !c.minerLogoutOnDamage;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerLogoutOnDamage ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.minerMaxDamageHearts = Math.max(0.5f, Math.round((c.minerMaxDamageHearts - 0.5f) * 10f) / 10f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.minerMaxDamageHearts = Math.min(9.5f, Math.round((c.minerMaxDamageHearts + 0.5f) * 10f) / 10f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 112, y, 28, 20).build());
+        y += step + 18;
+
+        int cols = 4;
+        int gap = 6;
+        int btnW = (pw - 32 - gap * (cols - 1)) / cols;
+        for (int i = 0; i < MINER_ORE_PRESETS.length; i++) {
+            final String label = MINER_ORE_PRESETS[i][0];
+            final String oreId = MINER_ORE_PRESETS[i][1];
+            int col = i % cols;
+            int row = i / cols;
+            int bx = left + 16 + col * (btnW + gap);
+            int by = y + row * 24;
+            boolean active = c.minerTargets.contains(oreId);
+
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal((active ? "✓ " : "") + label),
+                    btn -> {
+                        if (c.minerTargets.contains(oreId)) {
+                            c.minerTargets.remove(oreId);
+                        } else {
+                            c.minerTargets.add(oreId);
+                        }
+                        c.save();
+                        boolean nowActive = c.minerTargets.contains(oreId);
+                        btn.setMessage(Text.literal((nowActive ? "✓ " : "") + label));
+                    }
+            ).dimensions(bx, by, btnW, 20).build());
+        }
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerEnabled ? "Zatrzymaj Kopacza [M]" : "Uruchom Kopacza [M]"),
+                btn -> {
+                    c.minerEnabled = !c.minerEnabled;
+                    if (!c.minerEnabled) AutoMiner.stop(this.client);
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerEnabled ? "Zatrzymaj Kopacza [M]" : "Uruchom Kopacza [M]"));
+                }
+        ).dimensions(left + 10, actionsY, 162, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+    }
+
+    private void initAutoLogTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 156;
+        int y = 64;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.autoLogRadius = Math.max(4, c.autoLogRadius - 4);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.autoLogRadius = Math.min(128, c.autoLogRadius + 4);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 112, y, 28, 20).build());
+
+        int addY = 104;
+        this.whitelistField = new TextFieldWidget(this.textRenderer, left + 16, addY, pw - 122, 20, Text.literal("Nick gracza"));
+        this.whitelistField.setPlaceholder(Text.literal("Wpisz nick gracza, od którego NIE ma logać..."));
+        this.whitelistField.setText(lastNick);
+        this.whitelistField.setChangedListener(text -> lastNick = text);
+        this.addDrawableChild(this.whitelistField);
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+ Dodaj"),
+                btn -> addWhitelistNick()
+        ).dimensions(left + pw - 98, addY, 82, 20).build());
+
+        int listTop = 136;
+        int listHeight = Math.max(60, this.height - 186);
+        this.whitelistWidget = new WhitelistWidget(this.client, pw - 32, listHeight, listTop, 22);
+        this.whitelistWidget.setX(left + 16);
+        this.addSelectableChild(this.whitelistWidget);
+        rebuildWhitelist();
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Wyczyść listę"),
+                btn -> {
+                    c.autoLogWhitelist.clear();
+                    c.save();
+                    rebuildWhitelist();
+                }
+        ).dimensions(left + 10, actionsY, 108, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+
+        this.setInitialFocus(this.whitelistField);
+    }
+
+    private void addWhitelistNick() {
+        if (this.whitelistField == null) return;
+        String nick = this.whitelistField.getText().trim();
+        if (nick.isEmpty()) return;
+        ModConfig c = DeepGlowClient.CONFIG;
+        if (!c.isWhitelisted(nick)) {
+            c.autoLogWhitelist.add(nick);
+            c.save();
+        }
+        this.lastNick = "";
+        this.whitelistField.setText("");
+        rebuildWhitelist();
+    }
+
+    private void finishAndClose() {
+        DeepGlowClient.CONFIG.save();
+        if (this.client != null) {
+            UndergroundHighlighter.rescan(this.client);
+            this.client.setScreen(this.parent);
+        }
+    }
+
+    private String nextMode(String current) {
+        return switch (current) {
+            case "buried" -> "below_y";
+            case "below_y" -> "both";
+            case "both" -> "all";
+            default -> "buried";
+        };
+    }
+
+    private String nextStyle(String current) {
+        return switch (current) {
+            case "outline" -> "filled";
+            case "filled" -> "both";
+            default -> "outline";
+        };
+    }
+
+    private String nextMinerMode(String current) {
+        return switch (current) {
+            case "nearest_ore" -> "strip_mine";
+            case "strip_mine" -> "branch_mine";
+            case "branch_mine" -> "tunnel_3x3";
+            default -> "nearest_ore";
+        };
+    }
+
+    private String minerModeLabel(String mode) {
+        return switch (mode) {
+            case "strip_mine" -> "Tunel 1×2";
+            case "branch_mine" -> "Z odnogami";
+            case "tunnel_3x3" -> "Tunel 3×3";
+            default -> "Najbliższa ruda";
+        };
     }
 
     private String modeLabel(String mode) {
@@ -1777,6 +2928,14 @@ public class BlockHighlighterScreen extends Screen {
         }
     }
 
+    private void rebuildWhitelist() {
+        if (this.whitelistWidget == null) return;
+        this.whitelistWidget.clearItems();
+        for (String nick : DeepGlowClient.CONFIG.autoLogWhitelist) {
+            this.whitelistWidget.addItem(new WhitelistRow(nick));
+        }
+    }
+
     private String familyHint(String id) {
         return switch (id) {
             case "minecraft:chest" -> "małe, duże, pułapki, miedziane";
@@ -1787,32 +2946,141 @@ public class BlockHighlighterScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
+        int pw = panelWidth();
+        int left = panelLeft();
+        int top = 6;
+        int bottom = this.height - 8;
+
+        context.fill(left, top, left + pw, bottom, 0xE6101318);
+        context.fill(left, top, left + pw, top + 1, 0xFF2B3442);
+        context.fill(left, bottom - 1, left + pw, bottom, 0xFF2B3442);
+        context.fill(left, top, left + 1, bottom, 0xFF2B3442);
+        context.fill(left + pw - 1, top, left + pw, bottom, 0xFF2B3442);
+
+        context.fill(left + 1, top + 1, left + pw - 1, 50, 0xFF161B22);
+        context.fill(left + 1, 50, left + pw - 1, 51, 0xFF262E3B);
+        context.fill(left + 1, this.height - 40, left + pw - 1, bottom - 1, 0xFF161B22);
+        context.fill(left + 1, this.height - 41, left + pw - 1, this.height - 40, 0xFF262E3B);
+    }
+
+    @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        this.blockList.render(context, mouseX, mouseY, delta);
 
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFF);
+        int pw = panelWidth();
+        int left = panelLeft();
+        ModConfig c = DeepGlowClient.CONFIG;
 
-        int panelWidth = Math.min(480, this.width - 28);
-        int left = (this.width - panelWidth) / 2;
-        int bottomY = this.height - 68;
+        context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFFFF);
 
-        for (int i = 0; i < COLOR_PRESETS.length; i++) {
-            int bx = left + 92 + i * 22 + 2;
-            context.fill(bx, bottomY + 2, bx + 14, bottomY + 18, ModConfig.hexToInt(COLOR_PRESETS[i]));
+        if (activeTab == 0) {
+            if (displaySubTab == 0) {
+                if (this.blockList != null) {
+                    this.blockList.render(context, mouseX, mouseY, delta);
+                }
+
+                int colorY = this.height - 62;
+                for (int i = 0; i < COLOR_PRESETS.length; i++) {
+                    int bx = left + 96 + i * 22;
+                    boolean active = COLOR_PRESETS[i].equalsIgnoreCase(activeColorHex);
+                    if (active) {
+                        context.fill(bx + 1, colorY + 1, bx + 17, colorY + 19, 0xFFFFFFFF);
+                    }
+                    context.fill(bx + 2, colorY + 2, bx + 16, colorY + 18, ModConfig.hexToInt(COLOR_PRESETS[i]));
+                }
+
+                String info = "Bloki: " + c.scanRadius + " kr. · Gracze: " + c.playerScanRadius + " kr.";
+                context.drawTextWithShadow(this.textRenderer, info, left + pw - 10 - this.textRenderer.getWidth(info), colorY + 6, 0xFF94A3B8);
+            } else {
+                int labelX = left + 18;
+                int rightCtrlX = left + pw - 146;
+                int y = 68;
+                int step = 24;
+
+                context.drawTextWithShadow(this.textRenderer, "Zasięg wykrywania bloków", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, c.scanRadius + " kr.", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Zasięg wykrywania graczy", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, c.playerScanRadius + " kr.", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Tryb wykrywania bloków", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Maksymalna wysokość Y", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, "Y ≤ " + c.maxY, rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Styl podświetlenia", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Widoczne przez ściany", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Przezroczystość boxa", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, Math.round(c.fillOpacity * 100) + "%", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step + 6;
+
+                context.fill(labelX, y - 5, left + pw - 18, y - 4, 0xFF262E3B);
+
+                context.drawTextWithShadow(this.textRenderer, "Ramka graczy (ESP)", labelX, y, 0xFFFDA4AF);
+                context.drawCenteredTextWithShadow(this.textRenderer, String.format(Locale.ROOT, "+%.2f", c.playerBoxExpand), rightCtrlX + 20, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Kolor podświetlenia graczy", labelX, y, 0xFFE2E8F0);
+                context.fill(rightCtrlX - 24, y - 2, rightCtrlX - 6, y + 12, ModConfig.hexToInt(c.playersColor));
+                y += step + 2;
+
+                context.drawText(this.textRenderer, "Uwaga: ramka graczy jest tylko wizualna, nie zwiększa zasięgu bicia.", labelX, y, 0xFF94A3B8, false);
+            }
+        } else if (activeTab == 1) {
+            int labelX = left + 18;
+            int rightCtrlX = left + pw - 156;
+            int y = 68;
+            int step = 25;
+
+            context.drawTextWithShadow(this.textRenderer, "Tryb kopania", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Automatycznie wybierz najlepszy kilof", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Unikaj lawy i przepaści", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Auto-log po obrażeniach", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Wyloguj gdy stracisz więcej niż", labelX, y, 0xFFE2E8F0);
+            String heartsStr = String.format(Locale.ROOT, "%.1f serca", c.minerMaxDamageHearts);
+            context.drawCenteredTextWithShadow(this.textRenderer, heartsStr, rightCtrlX + 70, y, 0xFFFDA4AF);
+            y += step + 6;
+
+            context.fill(labelX, y - 2, left + pw - 18, y - 1, 0xFF262E3B);
+            context.drawTextWithShadow(this.textRenderer, "Rudy do automatycznego kopania:", labelX, y + 3, 0xFF94A3B8);
+        } else {
+            int labelX = left + 18;
+            int rightCtrlX = left + pw - 156;
+            context.drawTextWithShadow(this.textRenderer, "Wyloguj gdy obcy gracz podejdzie na", labelX, 70, 0xFFE2E8F0);
+            context.drawCenteredTextWithShadow(this.textRenderer, c.autoLogRadius + " kratek", rightCtrlX + 70, 70, 0xFFFDA4AF);
+
+            context.fill(labelX, 94, left + pw - 18, 95, 0xFF262E3B);
+
+            if (this.whitelistWidget != null) {
+                this.whitelistWidget.render(context, mouseX, mouseY, delta);
+            }
+            if (c.autoLogWhitelist.isEmpty()) {
+                context.drawCenteredTextWithShadow(this.textRenderer, "Brak wyjątków — mod wyloguje od każdego gracza.", this.width / 2, 168, 0xFF64748B);
+            }
         }
-
-        String info = "Wybranych: " + DeepGlowClient.CONFIG.highlightedBlocks.size();
-        context.drawTextWithShadow(this.textRenderer, info, left + panelWidth - this.textRenderer.getWidth(info), bottomY + 6, 0xA0AEC0);
     }
 
     @Override
     public void close() {
-        DeepGlowClient.CONFIG.save();
-        if (this.client != null) {
-            UndergroundHighlighter.rescan(this.client);
-            this.client.setScreen(this.parent);
-        }
+        finishAndClose();
     }
 
     private class BlockListWidget extends AlwaysSelectedEntryListWidget<BlockRow> {
@@ -1830,7 +3098,7 @@ public class BlockHighlighterScreen extends Screen {
 
         @Override
         public int getRowWidth() {
-            return Math.min(460, BlockHighlighterScreen.this.width - 44);
+            return Math.max(200, BlockHighlighterScreen.this.panelWidth() - 40);
         }
     }
 
@@ -1853,35 +3121,37 @@ public class BlockHighlighterScreen extends Screen {
 
             if (hovered) {
                 context.fill(x, y, x + entryWidth, y + entryHeight - 2, 0x22FFFFFF);
+            } else if (enabled) {
+                context.fill(x, y, x + entryWidth, y + entryHeight - 2, 0x1210B981);
             }
 
-            int checkColor = enabled ? 0xFF10B981 : 0xFF475569;
-            context.fill(x + 4, y + 6, x + 16, y + 18, checkColor);
+            int checkColor = enabled ? 0xFF10B981 : 0xFF334155;
+            context.fill(x + 4, y + 7, x + 16, y + 19, checkColor);
             if (enabled) {
-                context.drawText(BlockHighlighterScreen.this.textRenderer, "✓", x + 7, y + 8, 0xFFFFFFFF, false);
+                context.drawText(BlockHighlighterScreen.this.textRenderer, "✓", x + 7, y + 9, 0xFFFFFFFF, false);
             }
 
             Item asItem = data.block.asItem();
             if (asItem != Items.AIR) {
-                context.drawItem(new ItemStack(asItem), x + 22, y + 3);
+                context.drawItem(new ItemStack(asItem), x + 23, y + 4);
             } else if (BlockHighlighterScreen.this.client != null) {
                 Sprite sprite = BlockHighlighterScreen.this.client.getBlockRenderManager()
                         .getModels()
                         .getModelParticleSprite(data.block.getDefaultState());
                 if (sprite != null) {
-                    context.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, sprite, x + 22, y + 3, 16, 16);
+                    context.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, sprite, x + 23, y + 4, 16, 16);
                 }
             }
 
-            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 44, y + 4, enabled ? 0xFFFFFF : 0xCBD5E1);
+            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 45, y + 4, enabled ? 0xFFFFFFFF : 0xFFCBD5E1);
             String hint = familyHint(data.id);
-            String subtitle = hint.isEmpty() ? data.id : data.id + " (" + hint + ")";
-            context.drawText(BlockHighlighterScreen.this.textRenderer, subtitle, x + 44, y + 14, 0x64748B, false);
+            String subtitle = hint.isEmpty() ? data.id : data.id + " · " + hint;
+            context.drawText(BlockHighlighterScreen.this.textRenderer, subtitle, x + 45, y + 15, 0xFF64748B, false);
 
             if (enabled) {
-                int swX = x + entryWidth - 58;
-                context.fill(swX, y + 5, swX + 14, y + 19, ModConfig.hexToInt(hex));
-                context.drawText(BlockHighlighterScreen.this.textRenderer, hex, swX + 18, y + 8, 0xE2E8F0, false);
+                int swX = x + entryWidth - 64;
+                context.fill(swX, y + 6, swX + 14, y + 20, ModConfig.hexToInt(hex));
+                context.drawText(BlockHighlighterScreen.this.textRenderer, hex, swX + 18, y + 9, 0xFFE2E8F0, false);
             }
         }
 
@@ -1891,8 +3161,7 @@ public class BlockHighlighterScreen extends Screen {
             if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(data.id)) {
                 DeepGlowClient.CONFIG.highlightedBlocks.remove(data.id);
             } else {
-                String color = BlockHighlighterScreen.this.colorField.getText();
-                if (!color.matches("^#[0-9a-fA-F]{6}$")) color = "#22D3EE";
+                String color = activeColorHex.matches("^#[0-9a-fA-F]{6}$") ? activeColorHex : "#22D3EE";
                 DeepGlowClient.CONFIG.highlightedBlocks.put(data.id, color.toUpperCase());
             }
             DeepGlowClient.CONFIG.save();
@@ -1903,6 +3172,59 @@ public class BlockHighlighterScreen extends Screen {
         @Override
         public Text getNarration() {
             return Text.literal(data.displayName);
+        }
+    }
+
+    private class WhitelistWidget extends AlwaysSelectedEntryListWidget<WhitelistRow> {
+        public WhitelistWidget(MinecraftClient client, int width, int height, int y, int itemHeight) {
+            super(client, width, height, y, itemHeight);
+        }
+
+        public void clearItems() {
+            this.clearEntries();
+        }
+
+        public void addItem(WhitelistRow row) {
+            this.addEntry(row);
+        }
+
+        @Override
+        public int getRowWidth() {
+            return Math.max(180, BlockHighlighterScreen.this.panelWidth() - 52);
+        }
+    }
+
+    private class WhitelistRow extends AlwaysSelectedEntryListWidget.Entry<WhitelistRow> {
+        private final String nick;
+
+        public WhitelistRow(String nick) {
+            this.nick = nick;
+        }
+
+        @Override
+        public void render(DrawContext context, int mouseX, int mouseY, boolean hovered, float deltaTicks) {
+            int x = this.getContentX();
+            int y = this.getContentY();
+            int entryWidth = this.getContentWidth();
+            int entryHeight = this.getContentHeight();
+
+            context.fill(x, y, x + entryWidth, y + entryHeight - 2, hovered ? 0x26EF4444 : 0x18FFFFFF);
+            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, nick, x + 8, y + 6, 0xFFE2E8F0);
+            String removeLabel = hovered ? "Kliknij, aby usunąć ×" : "×";
+            context.drawText(BlockHighlighterScreen.this.textRenderer, removeLabel, x + entryWidth - 8 - BlockHighlighterScreen.this.textRenderer.getWidth(removeLabel), y + 6, hovered ? 0xFFFCA5A5 : 0xFF94A3B8, false);
+        }
+
+        @Override
+        public boolean mouseClicked(Click click, boolean doubled) {
+            DeepGlowClient.CONFIG.autoLogWhitelist.remove(nick);
+            DeepGlowClient.CONFIG.save();
+            rebuildWhitelist();
+            return true;
+        }
+
+        @Override
+        public Text getNarration() {
+            return Text.literal(nick);
         }
     }
 }
@@ -1925,6 +3247,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import pl.deepglow.DeepGlowClient;
+import pl.deepglow.auto.AutoMiner;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.render.UndergroundHighlighter;
 
@@ -1938,13 +3261,35 @@ public class BlockHighlighterScreen extends Screen {
             "#22D3EE", "#10B981", "#FACC15", "#FB923C", "#EF4444", "#A855F7", "#EC4899", "#3B82F6"
     };
 
+    private static final String[][] MINER_ORE_PRESETS = {
+            {"Diament", "minecraft:diamond_ore"},
+            {"Łup. diament", "minecraft:deepslate_diamond_ore"},
+            {"Szmaragd", "minecraft:emerald_ore"},
+            {"Złoto", "minecraft:gold_ore"},
+            {"Żelazo", "minecraft:iron_ore"},
+            {"Szczątki", "minecraft:ancient_debris"},
+            {"Miedź", "minecraft:copper_ore"},
+            {"Redstone", "minecraft:redstone_ore"}
+    };
+
     private final Screen parent;
     private final List<BlockEntryData> allBlocks = new ArrayList<>();
+
     private TextFieldWidget searchField;
     private TextFieldWidget colorField;
+    private TextFieldWidget playerColorField;
+    private TextFieldWidget whitelistField;
+
     private BlockListWidget blockList;
+    private WhitelistWidget whitelistWidget;
+
     private boolean onlySelected = false;
+    private int activeTab = 0; // 0 = Wyświetlacz, 1 = Kopacz, 2 = Auto Log
+    private int displaySubTab = 0; // 0 = Bloki, 1 = Zasięgi i ESP
     private String selectedBlockId = null;
+    private String lastSearch = "";
+    private String lastNick = "";
+    private String activeColorHex = "#22D3EE";
 
     private record BlockEntryData(Block block, String id, String displayName) {}
 
@@ -1961,18 +3306,110 @@ public class BlockHighlighterScreen extends Screen {
         allBlocks.sort(Comparator.comparing(BlockEntryData::displayName, String.CASE_INSENSITIVE_ORDER));
     }
 
+    private void switchTab(int tab) {
+        saveInputs();
+        this.activeTab = tab;
+        this.clearChildren();
+        this.init();
+    }
+
+    private void switchDisplaySubTab(int subTab) {
+        saveInputs();
+        this.displaySubTab = subTab;
+        this.clearChildren();
+        this.init();
+    }
+
+    private void saveInputs() {
+        if (this.searchField != null) this.lastSearch = this.searchField.getText();
+        if (this.whitelistField != null) this.lastNick = this.whitelistField.getText();
+    }
+
+    private int panelWidth() {
+        return Math.min(560, this.width - 28);
+    }
+
+    private int panelLeft() {
+        return (this.width - panelWidth()) / 2;
+    }
+
     @Override
     protected void init() {
-        int panelWidth = Math.min(460, this.width - 28);
-        int left = (this.width - panelWidth) / 2;
+        int pw = panelWidth();
+        int left = panelLeft();
+        ModConfig c = DeepGlowClient.CONFIG;
 
-        // Pole wyszukiwania bloków po nazwie lub ID
-        this.searchField = new TextFieldWidget(this.textRenderer, left, 32, panelWidth - 118, 20, Text.literal("Szukaj bloku"));
-        this.searchField.setPlaceholder(Text.literal("Szukaj (np. diamond, złoto, skrzynia)..."));
-        this.searchField.setChangedListener(text -> rebuildList());
+        int tabY = 26;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 0 ? "▸ Wyświetlacz" : "Wyświetlacz"),
+                btn -> switchTab(0)
+        ).dimensions(left + 10, tabY, 106, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 1 ? "▸ Kopacz" : "Kopacz"),
+                btn -> switchTab(1)
+        ).dimensions(left + 120, tabY, 82, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(activeTab == 2 ? "▸ Auto Log" : "Auto Log"),
+                btn -> switchTab(2)
+        ).dimensions(left + 206, tabY, 84, 20).build());
+
+        if (activeTab == 0) {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal(displaySubTab == 0 ? "● Bloki (" + c.highlightedBlocks.size() + ")" : "Bloki (" + c.highlightedBlocks.size() + ")"),
+                    btn -> switchDisplaySubTab(0)
+            ).dimensions(left + pw - 204, tabY, 94, 20).build());
+
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal(displaySubTab == 1 ? "● Zasięgi / ESP" : "Zasięgi / ESP"),
+                    btn -> switchDisplaySubTab(1)
+            ).dimensions(left + pw - 106, tabY, 96, 20).build());
+        } else if (activeTab == 1) {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal("Kopacz: " + (c.minerEnabled ? "WŁ" : "WYŁ")),
+                    btn -> {
+                        c.minerEnabled = !c.minerEnabled;
+                        if (!c.minerEnabled) AutoMiner.stop(this.client);
+                        c.save();
+                        btn.setMessage(Text.literal("Kopacz: " + (c.minerEnabled ? "WŁ" : "WYŁ")));
+                    }
+            ).dimensions(left + pw - 114, tabY, 104, 20).build());
+        } else {
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal("Auto Log: " + (c.autoLogEnabled ? "WŁ" : "WYŁ")),
+                    btn -> {
+                        c.autoLogEnabled = !c.autoLogEnabled;
+                        c.save();
+                        btn.setMessage(Text.literal("Auto Log: " + (c.autoLogEnabled ? "WŁ" : "WYŁ")));
+                    }
+            ).dimensions(left + pw - 118, tabY, 108, 20).build());
+        }
+
+        if (activeTab == 0) {
+            if (displaySubTab == 0) {
+                initBlocksSubTab(left, pw, c);
+            } else {
+                initDisplaySettingsSubTab(left, pw, c);
+            }
+        } else if (activeTab == 1) {
+            initMinerTab(left, pw, c);
+        } else {
+            initAutoLogTab(left, pw, c);
+        }
+    }
+
+    private void initBlocksSubTab(int left, int pw, ModConfig c) {
+        int searchY = 56;
+        this.searchField = new TextFieldWidget(this.textRenderer, left + 10, searchY, pw - 196, 20, Text.literal("Szukaj bloku"));
+        this.searchField.setPlaceholder(Text.literal("Szukaj bloku (diament, skrzynia, shulker)..."));
+        this.searchField.setText(lastSearch);
+        this.searchField.setChangedListener(text -> {
+            lastSearch = text;
+            rebuildList();
+        });
         this.addDrawableChild(this.searchField);
 
-        // Filtr "Tylko wybrane"
         this.addDrawableChild(ButtonWidget.builder(
                 Text.literal(onlySelected ? "Wybrane: TAK" : "Wybrane: WSZ."),
                 btn -> {
@@ -1980,116 +3417,455 @@ public class BlockHighlighterScreen extends Screen {
                     btn.setMessage(Text.literal(onlySelected ? "Wybrane: TAK" : "Wybrane: WSZ."));
                     rebuildList();
                 }
-        ).dimensions(left + panelWidth - 112, 32, 112, 20).build());
+        ).dimensions(left + pw - 180, searchY, 102, 20).build());
 
-        // Scrollowana lista bloków
-        this.blockList = new BlockListWidget(this.client, this.width, this.height - 134, 58, 26);
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Wyczyść"),
+                btn -> {
+                    c.highlightedBlocks.clear();
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                    rebuildList();
+                }
+        ).dimensions(left + pw - 74, searchY, 64, 20).build());
+
+        int listTop = 84;
+        int listHeight = Math.max(80, this.height - 154);
+        this.blockList = new BlockListWidget(this.client, pw - 20, listHeight, listTop, 28);
+        this.blockList.setX(left + 10);
         this.addSelectableChild(this.blockList);
         rebuildList();
 
-        // Pole koloru HEX dla zaznaczonego bloku
-        int bottomY = this.height - 68;
-        this.colorField = new TextFieldWidget(this.textRenderer, left, bottomY, 84, 20, Text.literal("Kolor HEX"));
-        this.colorField.setText("#22D3EE");
+        int colorY = this.height - 62;
+        this.colorField = new TextFieldWidget(this.textRenderer, left + 10, colorY, 78, 20, Text.literal("Kolor HEX"));
+        this.colorField.setText(activeColorHex);
         this.colorField.setChangedListener(hex -> {
-            if (selectedBlockId != null && hex.matches("^#?[0-9a-fA-F]{6}$")) {
-                String normalized = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
-                if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(selectedBlockId)) {
-                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, normalized);
-                    DeepGlowClient.CONFIG.save();
+            if (hex.matches("^#?[0-9a-fA-F]{6}$")) {
+                activeColorHex = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
+                if (selectedBlockId != null && c.highlightedBlocks.containsKey(selectedBlockId)) {
+                    c.highlightedBlocks.put(selectedBlockId, activeColorHex);
+                    c.save();
                 }
             }
         });
         this.addDrawableChild(this.colorField);
 
-        // Szybkie przyciski presetów kolorów
         for (int i = 0; i < COLOR_PRESETS.length; i++) {
             final String hex = COLOR_PRESETS[i];
-            int bx = left + 92 + i * 22;
+            int bx = left + 96 + i * 22;
             this.addDrawableChild(ButtonWidget.builder(Text.literal(""), btn -> {
+                activeColorHex = hex;
                 this.colorField.setText(hex);
                 if (selectedBlockId != null) {
-                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, hex);
-                    DeepGlowClient.CONFIG.save();
+                    c.highlightedBlocks.put(selectedBlockId, hex);
+                    c.save();
                 }
-            }).dimensions(bx, bottomY, 18, 20).build());
+            }).dimensions(bx, colorY, 18, 20).build());
         }
 
-        // Dolny pasek przycisków: Bloki WŁ/WYŁ, Gracze WŁ/WYŁ, tryb podziemi, styl, zapis
-        int actionsY = this.height - 38;
+        int actionsY = this.height - 34;
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Bloki: " + (DeepGlowClient.CONFIG.enabled ? "WŁ" : "WYŁ")),
+                Text.literal("Bloki: " + (c.enabled ? "WŁ" : "WYŁ")),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
                     c.enabled = !c.enabled;
                     c.save();
                     UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Bloki: " + (c.enabled ? "WŁ" : "WYŁ")));
                 }
-        ).dimensions(left, actionsY, 72, 20).build());
+        ).dimensions(left + 10, actionsY, 82, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Gracze: " + (DeepGlowClient.CONFIG.highlightPlayers ? "WŁ" : "WYŁ")),
+                Text.literal("Gracze: " + (c.highlightPlayers ? "WŁ" : "WYŁ")),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
                     c.highlightPlayers = !c.highlightPlayers;
                     c.save();
                     btn.setMessage(Text.literal("Gracze: " + (c.highlightPlayers ? "WŁ" : "WYŁ")));
                 }
-        ).dimensions(left + 76, actionsY, 80, 20).build());
+        ).dimensions(left + 96, actionsY, 86, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Ziemia: " + modeLabel(DeepGlowClient.CONFIG.undergroundMode)),
+                Text.literal("Ziemia: " + modeLabel(c.undergroundMode)),
                 btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
-                    c.undergroundMode = switch (c.undergroundMode) {
-                        case "buried" -> "below_y";
-                        case "below_y" -> "both";
-                        case "both" -> "all";
-                        default -> "buried";
-                    };
+                    c.undergroundMode = nextMode(c.undergroundMode);
                     c.save();
                     UndergroundHighlighter.invalidateCache();
                     btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
                 }
-        ).dimensions(left + 160, actionsY, 102, 20).build());
-
-        this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Styl: " + styleLabel(DeepGlowClient.CONFIG.highlightStyle)),
-                btn -> {
-                    ModConfig c = DeepGlowClient.CONFIG;
-                    c.highlightStyle = switch (c.highlightStyle) {
-                        case "outline" -> "filled";
-                        case "filled" -> "both";
-                        default -> "outline";
-                    };
-                    c.save();
-                    btn.setMessage(Text.literal("Styl: " + styleLabel(c.highlightStyle)));
-                }
-        ).dimensions(left + 266, actionsY, 68, 20).build());
-
-        this.addDrawableChild(ButtonWidget.builder(
-                Text.literal("Wyczyść"),
-                btn -> {
-                    DeepGlowClient.CONFIG.highlightedBlocks.clear();
-                    DeepGlowClient.CONFIG.save();
-                    UndergroundHighlighter.invalidateCache();
-                    rebuildList();
-                }
-        ).dimensions(left + panelWidth - 150, actionsY, 70, 20).build());
+        ).dimensions(left + 186, actionsY, 118, 20).build());
 
         this.addDrawableChild(ButtonWidget.builder(
                 Text.literal("Gotowe"),
-                btn -> {
-                    DeepGlowClient.CONFIG.save();
-                    if (this.client != null) {
-                        UndergroundHighlighter.rescan(this.client);
-                        this.client.setScreen(this.parent);
-                    }
-                }
-        ).dimensions(left + panelWidth - 74, actionsY, 74, 20).build());
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
 
         this.setInitialFocus(this.searchField);
+    }
+
+    private void initDisplaySettingsSubTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 146;
+        int y = 62;
+        int step = 24;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.scanRadius = Math.max(8, c.scanRadius - 4);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.scanRadius = Math.min(64, c.scanRadius + 4);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.playerScanRadius = Math.max(8, c.playerScanRadius - 8);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.playerScanRadius = Math.min(128, c.playerScanRadius + 8);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(modeLabel(c.undergroundMode)),
+                btn -> {
+                    c.undergroundMode = nextMode(c.undergroundMode);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                    btn.setMessage(Text.literal(modeLabel(c.undergroundMode)));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.maxY = Math.max(-64, c.maxY - 8);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.maxY = Math.min(320, c.maxY + 8);
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Styl: " + styleLabel(c.highlightStyle)),
+                btn -> {
+                    c.highlightStyle = nextStyle(c.highlightStyle);
+                    c.save();
+                    btn.setMessage(Text.literal("Styl: " + styleLabel(c.highlightStyle)));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.throughWalls ? "WŁ (X-Ray)" : "WYŁ"),
+                btn -> {
+                    c.throughWalls = !c.throughWalls;
+                    c.save();
+                    btn.setMessage(Text.literal(c.throughWalls ? "WŁ (X-Ray)" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 130, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.fillOpacity = Math.max(0.05f, Math.round((c.fillOpacity - 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.fillOpacity = Math.min(0.65f, Math.round((c.fillOpacity + 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 102, y, 28, 20).build());
+        y += step + 6;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.playerBoxExpand = Math.max(0.0f, Math.round((c.playerBoxExpand - 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX - 42, y, 26, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.playerBoxExpand = Math.min(1.0f, Math.round((c.playerBoxExpand + 0.05f) * 100f) / 100f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 56, y, 26, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Reset"),
+                btn -> {
+                    c.playerBoxExpand = 0.06f;
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 86, y, 44, 20).build());
+        y += step;
+
+        this.playerColorField = new TextFieldWidget(this.textRenderer, rightCtrlX, y, 130, 20, Text.literal("Kolor graczy"));
+        this.playerColorField.setText(c.playersColor);
+        this.playerColorField.setChangedListener(hex -> {
+            if (hex.matches("^#?[0-9a-fA-F]{6}$")) {
+                c.playersColor = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
+                c.save();
+            }
+        });
+        this.addDrawableChild(this.playerColorField);
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("← Lista bloków"),
+                btn -> switchDisplaySubTab(0)
+        ).dimensions(left + 10, actionsY, 118, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+    }
+
+    private void initMinerTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 156;
+        int y = 62;
+        int step = 25;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(minerModeLabel(c.minerMode)),
+                btn -> {
+                    c.minerMode = nextMinerMode(c.minerMode);
+                    c.save();
+                    btn.setMessage(Text.literal(minerModeLabel(c.minerMode)));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerAutoPickaxe ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerAutoPickaxe = !c.minerAutoPickaxe;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerAutoPickaxe ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerAvoidLava ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerAvoidLava = !c.minerAvoidLava;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerAvoidLava ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerLogoutOnDamage ? "WŁ" : "WYŁ"),
+                btn -> {
+                    c.minerLogoutOnDamage = !c.minerLogoutOnDamage;
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerLogoutOnDamage ? "WŁ" : "WYŁ"));
+                }
+        ).dimensions(rightCtrlX, y, 140, 20).build());
+        y += step;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.minerMaxDamageHearts = Math.max(0.5f, Math.round((c.minerMaxDamageHearts - 0.5f) * 10f) / 10f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.minerMaxDamageHearts = Math.min(9.5f, Math.round((c.minerMaxDamageHearts + 0.5f) * 10f) / 10f);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 112, y, 28, 20).build());
+        y += step + 18;
+
+        int cols = 4;
+        int gap = 6;
+        int btnW = (pw - 32 - gap * (cols - 1)) / cols;
+        for (int i = 0; i < MINER_ORE_PRESETS.length; i++) {
+            final String label = MINER_ORE_PRESETS[i][0];
+            final String oreId = MINER_ORE_PRESETS[i][1];
+            int col = i % cols;
+            int row = i / cols;
+            int bx = left + 16 + col * (btnW + gap);
+            int by = y + row * 24;
+            boolean active = c.minerTargets.contains(oreId);
+
+            this.addDrawableChild(ButtonWidget.builder(
+                    Text.literal((active ? "✓ " : "") + label),
+                    btn -> {
+                        if (c.minerTargets.contains(oreId)) {
+                            c.minerTargets.remove(oreId);
+                        } else {
+                            c.minerTargets.add(oreId);
+                        }
+                        c.save();
+                        boolean nowActive = c.minerTargets.contains(oreId);
+                        btn.setMessage(Text.literal((nowActive ? "✓ " : "") + label));
+                    }
+            ).dimensions(bx, by, btnW, 20).build());
+        }
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(c.minerEnabled ? "Zatrzymaj Kopacza [M]" : "Uruchom Kopacza [M]"),
+                btn -> {
+                    c.minerEnabled = !c.minerEnabled;
+                    if (!c.minerEnabled) AutoMiner.stop(this.client);
+                    c.save();
+                    btn.setMessage(Text.literal(c.minerEnabled ? "Zatrzymaj Kopacza [M]" : "Uruchom Kopacza [M]"));
+                }
+        ).dimensions(left + 10, actionsY, 162, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+    }
+
+    private void initAutoLogTab(int left, int pw, ModConfig c) {
+        int rightCtrlX = left + pw - 156;
+        int y = 64;
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("-"),
+                btn -> {
+                    c.autoLogRadius = Math.max(4, c.autoLogRadius - 4);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX, y, 28, 20).build());
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+"),
+                btn -> {
+                    c.autoLogRadius = Math.min(128, c.autoLogRadius + 4);
+                    c.save();
+                }
+        ).dimensions(rightCtrlX + 112, y, 28, 20).build());
+
+        int addY = 104;
+        this.whitelistField = new TextFieldWidget(this.textRenderer, left + 16, addY, pw - 122, 20, Text.literal("Nick gracza"));
+        this.whitelistField.setPlaceholder(Text.literal("Wpisz nick gracza, od którego NIE ma logać..."));
+        this.whitelistField.setText(lastNick);
+        this.whitelistField.setChangedListener(text -> lastNick = text);
+        this.addDrawableChild(this.whitelistField);
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("+ Dodaj"),
+                btn -> addWhitelistNick()
+        ).dimensions(left + pw - 98, addY, 82, 20).build());
+
+        int listTop = 136;
+        int listHeight = Math.max(60, this.height - 186);
+        this.whitelistWidget = new WhitelistWidget(this.client, pw - 32, listHeight, listTop, 22);
+        this.whitelistWidget.setX(left + 16);
+        this.addSelectableChild(this.whitelistWidget);
+        rebuildWhitelist();
+
+        int actionsY = this.height - 34;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Wyczyść listę"),
+                btn -> {
+                    c.autoLogWhitelist.clear();
+                    c.save();
+                    rebuildWhitelist();
+                }
+        ).dimensions(left + 10, actionsY, 108, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> finishAndClose()
+        ).dimensions(left + pw - 96, actionsY, 86, 20).build());
+
+        this.setInitialFocus(this.whitelistField);
+    }
+
+    private void addWhitelistNick() {
+        if (this.whitelistField == null) return;
+        String nick = this.whitelistField.getText().trim();
+        if (nick.isEmpty()) return;
+        ModConfig c = DeepGlowClient.CONFIG;
+        if (!c.isWhitelisted(nick)) {
+            c.autoLogWhitelist.add(nick);
+            c.save();
+        }
+        this.lastNick = "";
+        this.whitelistField.setText("");
+        rebuildWhitelist();
+    }
+
+    private void finishAndClose() {
+        DeepGlowClient.CONFIG.save();
+        if (this.client != null) {
+            UndergroundHighlighter.rescan(this.client);
+            this.client.setScreen(this.parent);
+        }
+    }
+
+    private String nextMode(String current) {
+        return switch (current) {
+            case "buried" -> "below_y";
+            case "below_y" -> "both";
+            case "both" -> "all";
+            default -> "buried";
+        };
+    }
+
+    private String nextStyle(String current) {
+        return switch (current) {
+            case "outline" -> "filled";
+            case "filled" -> "both";
+            default -> "outline";
+        };
+    }
+
+    private String nextMinerMode(String current) {
+        return switch (current) {
+            case "nearest_ore" -> "strip_mine";
+            case "strip_mine" -> "branch_mine";
+            case "branch_mine" -> "tunnel_3x3";
+            default -> "nearest_ore";
+        };
+    }
+
+    private String minerModeLabel(String mode) {
+        return switch (mode) {
+            case "strip_mine" -> "Tunel 1×2";
+            case "branch_mine" -> "Z odnogami";
+            case "tunnel_3x3" -> "Tunel 3×3";
+            default -> "Najbliższa ruda";
+        };
     }
 
     private String modeLabel(String mode) {
@@ -2127,6 +3903,14 @@ public class BlockHighlighterScreen extends Screen {
         }
     }
 
+    private void rebuildWhitelist() {
+        if (this.whitelistWidget == null) return;
+        this.whitelistWidget.clearItems();
+        for (String nick : DeepGlowClient.CONFIG.autoLogWhitelist) {
+            this.whitelistWidget.addItem(new WhitelistRow(nick));
+        }
+    }
+
     private String familyHint(String id) {
         return switch (id) {
             case "minecraft:chest" -> "małe, duże, pułapki, miedziane";
@@ -2137,35 +3921,142 @@ public class BlockHighlighterScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
+        int pw = panelWidth();
+        int left = panelLeft();
+        int top = 6;
+        int bottom = this.height - 8;
+
+        context.fill(left, top, left + pw, bottom, 0xE6101318);
+        context.fill(left, top, left + pw, top + 1, 0xFF2B3442);
+        context.fill(left, bottom - 1, left + pw, bottom, 0xFF2B3442);
+        context.fill(left, top, left + 1, bottom, 0xFF2B3442);
+        context.fill(left + pw - 1, top, left + pw, bottom, 0xFF2B3442);
+
+        context.fill(left + 1, top + 1, left + pw - 1, 50, 0xFF161B22);
+        context.fill(left + 1, 50, left + pw - 1, 51, 0xFF262E3B);
+        context.fill(left + 1, this.height - 40, left + pw - 1, bottom - 1, 0xFF161B22);
+        context.fill(left + 1, this.height - 41, left + pw - 1, this.height - 40, 0xFF262E3B);
+    }
+
+    @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         this.renderBackground(context, mouseX, mouseY, delta);
-        this.blockList.render(context, mouseX, mouseY, delta);
         super.render(context, mouseX, mouseY, delta);
 
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFF);
+        int pw = panelWidth();
+        int left = panelLeft();
+        ModConfig c = DeepGlowClient.CONFIG;
 
-        int panelWidth = Math.min(460, this.width - 28);
-        int left = (this.width - panelWidth) / 2;
-        int bottomY = this.height - 68;
+        context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFFFF);
 
-        // Kolorowe kwadraciki na przyciskach presetów
-        for (int i = 0; i < COLOR_PRESETS.length; i++) {
-            int bx = left + 92 + i * 22 + 2;
-            context.fill(bx, bottomY + 2, bx + 14, bottomY + 18, ModConfig.hexToInt(COLOR_PRESETS[i]));
+        if (activeTab == 0) {
+            if (displaySubTab == 0) {
+                if (this.blockList != null) {
+                    this.blockList.render(context, mouseX, mouseY, delta);
+                }
+
+                int colorY = this.height - 62;
+                for (int i = 0; i < COLOR_PRESETS.length; i++) {
+                    int bx = left + 96 + i * 22;
+                    boolean active = COLOR_PRESETS[i].equalsIgnoreCase(activeColorHex);
+                    if (active) {
+                        context.fill(bx + 1, colorY + 1, bx + 17, colorY + 19, 0xFFFFFFFF);
+                    }
+                    context.fill(bx + 2, colorY + 2, bx + 16, colorY + 18, ModConfig.hexToInt(COLOR_PRESETS[i]));
+                }
+
+                String info = "Bloki: " + c.scanRadius + " kr. · Gracze: " + c.playerScanRadius + " kr.";
+                context.drawTextWithShadow(this.textRenderer, info, left + pw - 10 - this.textRenderer.getWidth(info), colorY + 6, 0xFF94A3B8);
+            } else {
+                int labelX = left + 18;
+                int rightCtrlX = left + pw - 146;
+                int y = 68;
+                int step = 24;
+
+                context.drawTextWithShadow(this.textRenderer, "Zasięg wykrywania bloków", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, c.scanRadius + " kr.", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Zasięg wykrywania graczy", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, c.playerScanRadius + " kr.", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Tryb wykrywania bloków", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Maksymalna wysokość Y", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, "Y ≤ " + c.maxY, rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Styl podświetlenia", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Widoczne przez ściany", labelX, y, 0xFFE2E8F0);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Przezroczystość boxa", labelX, y, 0xFFE2E8F0);
+                context.drawCenteredTextWithShadow(this.textRenderer, Math.round(c.fillOpacity * 100) + "%", rightCtrlX + 65, y, 0xFFFFFFFF);
+                y += step + 6;
+
+                context.fill(labelX, y - 5, left + pw - 18, y - 4, 0xFF262E3B);
+
+                context.drawTextWithShadow(this.textRenderer, "Ramka graczy (ESP)", labelX, y, 0xFFFDA4AF);
+                context.drawCenteredTextWithShadow(this.textRenderer, String.format(Locale.ROOT, "+%.2f", c.playerBoxExpand), rightCtrlX + 20, y, 0xFFFFFFFF);
+                y += step;
+
+                context.drawTextWithShadow(this.textRenderer, "Kolor podświetlenia graczy", labelX, y, 0xFFE2E8F0);
+                context.fill(rightCtrlX - 24, y - 2, rightCtrlX - 6, y + 12, ModConfig.hexToInt(c.playersColor));
+                y += step + 2;
+
+                context.drawText(this.textRenderer, "Uwaga: ramka graczy jest tylko wizualna, nie zwiększa zasięgu bicia.", labelX, y, 0xFF94A3B8, false);
+            }
+        } else if (activeTab == 1) {
+            int labelX = left + 18;
+            int rightCtrlX = left + pw - 156;
+            int y = 68;
+            int step = 25;
+
+            context.drawTextWithShadow(this.textRenderer, "Tryb kopania", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Automatycznie wybierz najlepszy kilof", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Unikaj lawy i przepaści", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Auto-log po obrażeniach", labelX, y, 0xFFE2E8F0);
+            y += step;
+
+            context.drawTextWithShadow(this.textRenderer, "Wyloguj gdy stracisz więcej niż", labelX, y, 0xFFE2E8F0);
+            String heartsStr = String.format(Locale.ROOT, "%.1f serca", c.minerMaxDamageHearts);
+            context.drawCenteredTextWithShadow(this.textRenderer, heartsStr, rightCtrlX + 70, y, 0xFFFDA4AF);
+            y += step + 6;
+
+            context.fill(labelX, y - 2, left + pw - 18, y - 1, 0xFF262E3B);
+            context.drawTextWithShadow(this.textRenderer, "Rudy do automatycznego kopania:", labelX, y + 3, 0xFF94A3B8);
+        } else {
+            int labelX = left + 18;
+            int rightCtrlX = left + pw - 156;
+            context.drawTextWithShadow(this.textRenderer, "Wyloguj gdy obcy gracz podejdzie na", labelX, 70, 0xFFE2E8F0);
+            context.drawCenteredTextWithShadow(this.textRenderer, c.autoLogRadius + " kratek", rightCtrlX + 70, 70, 0xFFFDA4AF);
+
+            context.fill(labelX, 94, left + pw - 18, 95, 0xFF262E3B);
+
+            if (this.whitelistWidget != null) {
+                this.whitelistWidget.render(context, mouseX, mouseY, delta);
+            }
+            if (c.autoLogWhitelist.isEmpty()) {
+                context.drawCenteredTextWithShadow(this.textRenderer, "Brak wyjątków — mod wyloguje od każdego gracza.", this.width / 2, 168, 0xFF64748B);
+            }
         }
-
-        // Etykieta liczby zaznaczonych bloków
-        String info = "Wybranych: " + DeepGlowClient.CONFIG.highlightedBlocks.size();
-        context.drawTextWithShadow(this.textRenderer, info, left + panelWidth - this.textRenderer.getWidth(info), bottomY + 6, 0xA0AEC0);
     }
 
     @Override
     public void close() {
-        DeepGlowClient.CONFIG.save();
-        if (this.client != null) {
-            UndergroundHighlighter.rescan(this.client);
-            this.client.setScreen(this.parent);
-        }
+        finishAndClose();
     }
 
     private class BlockListWidget extends AlwaysSelectedEntryListWidget<BlockRow> {
@@ -2183,7 +4074,7 @@ public class BlockHighlighterScreen extends Screen {
 
         @Override
         public int getRowWidth() {
-            return Math.min(440, BlockHighlighterScreen.this.width - 44);
+            return Math.max(200, BlockHighlighterScreen.this.panelWidth() - 40);
         }
     }
 
@@ -2202,39 +4093,37 @@ public class BlockHighlighterScreen extends Screen {
 
             if (hovered) {
                 context.fill(x, y, x + entryWidth, y + entryHeight - 2, 0x22FFFFFF);
+            } else if (enabled) {
+                context.fill(x, y, x + entryWidth, y + entryHeight - 2, 0x1210B981);
             }
 
-            // Pole wyboru (checkbox)
-            int checkColor = enabled ? 0xFF10B981 : 0xFF475569;
-            context.fill(x + 4, y + 6, x + 16, y + 18, checkColor);
+            int checkColor = enabled ? 0xFF10B981 : 0xFF334155;
+            context.fill(x + 4, y + 7, x + 16, y + 19, checkColor);
             if (enabled) {
-                context.drawText(BlockHighlighterScreen.this.textRenderer, "✓", x + 7, y + 8, 0xFFFFFFFF, false);
+                context.drawText(BlockHighlighterScreen.this.textRenderer, "✓", x + 7, y + 9, 0xFFFFFFFF, false);
             }
 
-            // Prawdziwa tekstura bloku z paczki zasobów Minecraft (item lub sprite modelu)
             Item asItem = data.block.asItem();
             if (asItem != Items.AIR) {
-                context.drawItem(new ItemStack(asItem), x + 22, y + 3);
+                context.drawItem(new ItemStack(asItem), x + 23, y + 4);
             } else if (BlockHighlighterScreen.this.client != null) {
                 Sprite sprite = BlockHighlighterScreen.this.client.getBlockRenderManager().getModel(data.block.getDefaultState()).getParticleSprite();
                 if (sprite != null) {
                     ${config.mcVersion === '1.21.4'
-                      ? 'context.drawSpriteStretched(RenderLayer::getGuiTextured, sprite, x + 22, y + 3, 16, 16);'
-                      : 'context.drawSprite(x + 22, y + 3, 0, 16, 16, sprite);'}
+                      ? 'context.drawSpriteStretched(RenderLayer::getGuiTextured, sprite, x + 23, y + 4, 16, 16);'
+                      : 'context.drawSprite(x + 23, y + 4, 0, 16, 16, sprite);'}
                 }
             }
 
-            // Nazwa i ID bloku
-            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 44, y + 4, enabled ? 0xFFFFFF : 0xCBD5E1);
+            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 45, y + 4, enabled ? 0xFFFFFFFF : 0xFFCBD5E1);
             String hint = familyHint(data.id);
-            String subtitle = hint.isEmpty() ? data.id : data.id + " (" + hint + ")";
-            context.drawText(BlockHighlighterScreen.this.textRenderer, subtitle, x + 44, y + 14, 0x64748B, false);
+            String subtitle = hint.isEmpty() ? data.id : data.id + " · " + hint;
+            context.drawText(BlockHighlighterScreen.this.textRenderer, subtitle, x + 45, y + 15, 0xFF64748B, false);
 
-            // Podgląd koloru podświetlenia po prawej stronie
             if (enabled) {
-                int swX = x + entryWidth - 58;
-                context.fill(swX, y + 5, swX + 14, y + 19, ModConfig.hexToInt(hex));
-                context.drawText(BlockHighlighterScreen.this.textRenderer, hex, swX + 18, y + 8, 0xE2E8F0, false);
+                int swX = x + entryWidth - 64;
+                context.fill(swX, y + 6, swX + 14, y + 20, ModConfig.hexToInt(hex));
+                context.drawText(BlockHighlighterScreen.this.textRenderer, hex, swX + 18, y + 9, 0xFFE2E8F0, false);
             }
         }
 
@@ -2242,14 +4131,9 @@ public class BlockHighlighterScreen extends Screen {
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
             selectedBlockId = data.id;
             if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(data.id)) {
-                if (mouseX < (BlockHighlighterScreen.this.width / 2.0 - 150)) {
-                    DeepGlowClient.CONFIG.highlightedBlocks.remove(data.id);
-                } else {
-                    BlockHighlighterScreen.this.colorField.setText(DeepGlowClient.CONFIG.highlightedBlocks.get(data.id));
-                }
+                DeepGlowClient.CONFIG.highlightedBlocks.remove(data.id);
             } else {
-                String color = BlockHighlighterScreen.this.colorField.getText();
-                if (!color.matches("^#[0-9a-fA-F]{6}$")) color = "#22D3EE";
+                String color = activeColorHex.matches("^#[0-9a-fA-F]{6}$") ? activeColorHex : "#22D3EE";
                 DeepGlowClient.CONFIG.highlightedBlocks.put(data.id, color.toUpperCase());
             }
             DeepGlowClient.CONFIG.save();
@@ -2260,6 +4144,55 @@ public class BlockHighlighterScreen extends Screen {
         @Override
         public Text getNarration() {
             return Text.literal(data.displayName);
+        }
+    }
+
+    private class WhitelistWidget extends AlwaysSelectedEntryListWidget<WhitelistRow> {
+        public WhitelistWidget(MinecraftClient client, int width, int height, int y, int itemHeight) {
+            super(client, width, height, y, itemHeight);
+        }
+
+        public void clearItems() {
+            this.clearEntries();
+        }
+
+        public void addItem(WhitelistRow row) {
+            this.addEntry(row);
+        }
+
+        @Override
+        public int getRowWidth() {
+            return Math.max(180, BlockHighlighterScreen.this.panelWidth() - 52);
+        }
+    }
+
+    private class WhitelistRow extends AlwaysSelectedEntryListWidget.Entry<WhitelistRow> {
+        private final String nick;
+
+        public WhitelistRow(String nick) {
+            this.nick = nick;
+        }
+
+        @Override
+        public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight,
+                           int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            context.fill(x, y, x + entryWidth, y + entryHeight - 2, hovered ? 0x26EF4444 : 0x18FFFFFF);
+            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, nick, x + 8, y + 6, 0xFFE2E8F0);
+            String removeLabel = hovered ? "Kliknij, aby usunąć ×" : "×";
+            context.drawText(BlockHighlighterScreen.this.textRenderer, removeLabel, x + entryWidth - 8 - BlockHighlighterScreen.this.textRenderer.getWidth(removeLabel), y + 6, hovered ? 0xFFFCA5A5 : 0xFF94A3B8, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            DeepGlowClient.CONFIG.autoLogWhitelist.remove(nick);
+            DeepGlowClient.CONFIG.save();
+            rebuildWhitelist();
+            return true;
+        }
+
+        @Override
+        public Text getNarration() {
+            return Text.literal(nick);
         }
     }
 }

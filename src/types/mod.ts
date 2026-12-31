@@ -13,6 +13,8 @@ export type UndergroundMode = 'buried' | 'below_y' | 'both' | 'all';
 
 export type HighlightStyle = 'outline' | 'filled' | 'both';
 
+export type MinerMode = 'nearest_ore' | 'strip_mine' | 'branch_mine' | 'tunnel_3x3';
+
 export type MinecraftVersion = '1.21.11' | '1.21.4' | '1.21.1' | '1.20.4';
 
 export type AppView = 'preview' | 'gui' | 'code' | 'install';
@@ -53,17 +55,31 @@ export interface ModConfig {
   modEnabled: boolean;
   highlightPlayers: boolean;
   playersColor: string;
+  playerBoxExpand: number;
   mcVersion: MinecraftVersion;
   openGuiKey: string;
   toggleModKey: string;
   undergroundMode: UndergroundMode;
   maxY: number;
   scanRadius: number;
+  playerScanRadius: number;
   highlightStyle: HighlightStyle;
   throughWalls: boolean;
   lineWidth: number;
   fillOpacity: number;
   scanIntervalTicks: number;
+  // Auto Miner ("Kopacz")
+  minerEnabled: boolean;
+  minerMode: MinerMode;
+  minerAutoPickaxe: boolean;
+  minerAvoidLava: boolean;
+  minerLogoutOnDamage: boolean;
+  minerMaxDamageHearts: number;
+  minerTargets: string[];
+  // Auto Log
+  autoLogEnabled: boolean;
+  autoLogRadius: number;
+  autoLogWhitelist: string[];
   /** Map of block ID -> { enabled, color } */
   blocks: Record<string, { enabled: boolean; color: string }>;
   /** Custom user-added block definitions (e.g. modded or rare vanilla IDs) */

@@ -8,6 +8,8 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
+import pl.deepglow.auto.AutoLogout;
+import pl.deepglow.auto.AutoMiner;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.gui.BlockHighlighterScreen;
 import pl.deepglow.render.UndergroundHighlighter;
@@ -19,6 +21,7 @@ public class DeepGlowClient implements ClientModInitializer {
 
     private static KeyBinding openGuiKey;
     private static KeyBinding toggleModKey;
+    private static KeyBinding toggleMinerKey;
     private int tickCounter = 0;
 
     @Override
@@ -39,8 +42,19 @@ public class DeepGlowClient implements ClientModInitializer {
                 KEY_CATEGORY
         ));
 
+        toggleMinerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.deepglow.toggle_miner",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_M,
+                KEY_CATEGORY
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.world == null) return;
+            if (client.player == null || client.world == null) {
+                AutoMiner.reset(client);
+                AutoLogout.reset();
+                return;
+            }
 
             while (openGuiKey.wasPressed()) {
                 client.setScreen(new BlockHighlighterScreen(client.currentScreen));
@@ -55,6 +69,24 @@ public class DeepGlowClient implements ClientModInitializer {
                         true
                 );
             }
+
+            while (toggleMinerKey.wasPressed()) {
+                CONFIG.minerEnabled = !CONFIG.minerEnabled;
+                CONFIG.save();
+                if (!CONFIG.minerEnabled) {
+                    AutoMiner.stop(client);
+                }
+                client.player.sendMessage(
+                        Text.literal("§8[§aDeepGlow§8] Kopacz: " + (CONFIG.minerEnabled ? "§aWŁĄCZONY" : "§cWYŁĄCZONY")),
+                        true
+                );
+            }
+
+            // Bezpieczne wylogowanie przy zbliżeniu się obcego gracza
+            AutoLogout.tick(client);
+
+            // Automatyczny kopacz rud + ochrona przed lawą i obrażeniami
+            AutoMiner.tick(client);
 
             tickCounter++;
             if (CONFIG.enabled && tickCounter >= Math.max(2, CONFIG.scanIntervalTicks)) {
