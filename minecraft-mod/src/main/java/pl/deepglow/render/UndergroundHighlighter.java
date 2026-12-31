@@ -7,6 +7,12 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.ChestBlock;
+import net.minecraft.block.ShulkerBoxBlock;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.block.enums.ChestType;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -23,6 +29,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Heightmap;
@@ -32,13 +39,16 @@ import pl.deepglow.config.ModConfig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class UndergroundHighlighter {
-    private static final List<CachedBlock> CACHED_BLOCKS = new ArrayList<>();
+    private static final List<CachedBox> CACHED_BLOCKS = new ArrayList<>();
+    private static final int MAX_CACHED_BOXES = 6000;
 
-    private record CachedBlock(BlockPos pos, float[] rgb) {}
+    private record CachedBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float[] rgb) {}
 
     /**
      * Leniwie inicjalizowane pipeline'y i warstwy dla Minecrafta 1.21.11 (Blaze3D RenderPipeline).
@@ -115,7 +125,7 @@ public class UndergroundHighlighter {
 
     /**
      * Sprawdza, czy blok znajduje się faktycznie pod ziemią zgodnie z regułą w configu.
-     * Dzięki temu rudy odsłonięte na powierzchni (widzące niebo) są pomijane.
+     * Dzięki temu bloki odsłonięte na powierzchni (widzące niebo) są pomijane.
      */
     public static boolean isUnderground(ClientWorld world, BlockPos pos, ModConfig config) {
         boolean belowYLimit = pos.getY() <= config.maxY;
@@ -137,16 +147,44 @@ public class UndergroundHighlighter {
     }
 
     private static boolean hasSolidCoverAbove(ClientWorld world, BlockPos pos, int surfaceY) {
-        int maxCheck = Math.min(surfaceY, pos.getY() + 12);
         BlockPos.Mutable check = pos.mutableCopy();
-        for (int y = pos.getY() + 1; y <= maxCheck; y++) {
+        int maxWorldY = world.getTopYInclusive();
+        int limitY = Math.min(surfaceY, maxWorldY);
+        for (int y = pos.getY() + 1; y <= limitY; y++) {
             check.setY(y);
             BlockState above = world.getBlockState(check);
-            if (!above.isAir() && above.isOpaqueFullCube()) {
+            if (above.isAir()) continue;
+            if (above.isOpaqueFullCube()
+                    || above.isSideSolidFullSquare(world, check, Direction.DOWN)
+                    || isChestLike(above)
+                    || above.getBlock() instanceof ShulkerBoxBlock) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isChestLike(BlockState state) {
+        return state.getBlock() instanceof ChestBlock
+                || (state.contains(ChestBlock.CHEST_TYPE) && state.contains(ChestBlock.FACING));
+    }
+
+    private static CachedBox createSingleChestBox(BlockPos pos, float[] rgb) {
+        return new CachedBox(
+                pos.getX() + 0.0625f, pos.getY(), pos.getZ() + 0.0625f,
+                pos.getX() + 0.9375f, pos.getY() + 0.875f, pos.getZ() + 0.9375f,
+                rgb
+        );
+    }
+
+    private static CachedBox createDoubleChestBox(BlockPos first, BlockPos second, float[] rgb) {
+        float minX = Math.min(first.getX(), second.getX()) + 0.0625f;
+        float maxX = Math.max(first.getX(), second.getX()) + 0.9375f;
+        float minZ = Math.min(first.getZ(), second.getZ()) + 0.0625f;
+        float maxZ = Math.max(first.getZ(), second.getZ()) + 0.9375f;
+        float minY = first.getY();
+        float maxY = first.getY() + 0.875f;
+        return new CachedBox(minX, minY, minZ, maxX, maxY, maxZ, rgb);
     }
 
     public static void rescan(MinecraftClient client) {
@@ -158,16 +196,49 @@ public class UndergroundHighlighter {
         }
 
         Map<Block, float[]> targets = new HashMap<>();
+        float[] chestFallbackRgb = null;
+        float[] shulkerFallbackRgb = null;
+
         for (Map.Entry<String, String> entry : config.highlightedBlocks.entrySet()) {
-            Identifier id = Identifier.tryParse(entry.getKey());
+            String key = entry.getKey();
+            float[] rgb = ModConfig.hexToRgb(entry.getValue());
+            if ("minecraft:chest".equals(key)) {
+                chestFallbackRgb = rgb;
+            } else if ("minecraft:shulker_box".equals(key)) {
+                shulkerFallbackRgb = rgb;
+            }
+
+            Identifier id = Identifier.tryParse(key);
             if (id == null) continue;
             Block block = Registries.BLOCK.get(id);
             if (block != null && block != Blocks.AIR) {
-                targets.put(block, ModConfig.hexToRgb(entry.getValue()));
+                targets.put(block, rgb);
             }
         }
 
-        if (targets.isEmpty()) {
+        // Gdy włączono minecraft:chest — łap też skrzynie-pułapki i wszystkie warianty miedzianych skrzyń
+        if (chestFallbackRgb != null) {
+            targets.putIfAbsent(Blocks.CHEST, chestFallbackRgb);
+            targets.putIfAbsent(Blocks.TRAPPED_CHEST, chestFallbackRgb);
+            for (Block block : Registries.BLOCK) {
+                Identifier id = Registries.BLOCK.getId(block);
+                String path = id.getPath();
+                if ("copper_chest".equals(path) || path.endsWith("_copper_chest")) {
+                    targets.putIfAbsent(block, chestFallbackRgb);
+                }
+            }
+        }
+
+        // Gdy włączono minecraft:shulker_box — łap wszystkie 17 kolorów shulkerów (niezależnie od nazwy w kowadle/NBT)
+        if (shulkerFallbackRgb != null) {
+            for (Block block : Registries.BLOCK) {
+                if (block instanceof ShulkerBoxBlock) {
+                    targets.putIfAbsent(block, shulkerFallbackRgb);
+                }
+            }
+        }
+
+        if (targets.isEmpty() && chestFallbackRgb == null && shulkerFallbackRgb == null) {
             CACHED_BLOCKS.clear();
             return;
         }
@@ -178,23 +249,95 @@ public class UndergroundHighlighter {
         int maxWorldY = world.getTopYInclusive();
         int maxY = Math.min(maxWorldY, "buried".equals(config.undergroundMode) ? maxWorldY : config.maxY);
 
-        List<CachedBlock> found = new ArrayList<>();
+        List<CachedBox> found = new ArrayList<>();
+        Set<BlockPos> visitedChests = new HashSet<>();
         BlockPos.Mutable cursor = new BlockPos.Mutable();
 
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                int wx = origin.getX() + dx;
-                int wz = origin.getZ() + dz;
-                if (!world.isChunkLoaded(wx >> 4, wz >> 4)) continue;
+        // Skanowanie pierścieniami od gracza na zewnątrz — najbliższe skrzynie/shulkery/rudy zawsze mają priorytet
+        for (int r = 0; r <= radius; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                int dzStep = (Math.abs(dx) == r) ? 1 : Math.max(1, 2 * r);
+                for (int dz = -r; dz <= r; dz += dzStep) {
+                    int wx = origin.getX() + dx;
+                    int wz = origin.getZ() + dz;
+                    if (!world.isChunkLoaded(wx >> 4, wz >> 4)) continue;
 
-                int top = Math.min(maxY, world.getTopY(Heightmap.Type.WORLD_SURFACE, wx, wz));
-                for (int wy = minY; wy <= top; wy++) {
-                    cursor.set(wx, wy, wz);
-                    Block block = world.getBlockState(cursor).getBlock();
-                    float[] rgb = targets.get(block);
-                    if (rgb != null && isUnderground(world, cursor, config)) {
-                        found.add(new CachedBlock(cursor.toImmutable(), rgb));
-                        if (found.size() >= 4000) {
+                    int top = Math.min(maxY, Math.max(minY, world.getTopY(Heightmap.Type.WORLD_SURFACE, wx, wz)));
+                    for (int wy = minY; wy <= top; wy++) {
+                        cursor.set(wx, wy, wz);
+                        BlockState state = world.getBlockState(cursor);
+                        if (state.isAir()) continue;
+
+                        Block block = state.getBlock();
+                        float[] rgb = targets.get(block);
+
+                        // Zapasowe wykrywanie shulkerów/skrzyń z niestandardową nazwą po BlockEntity
+                        if (rgb == null && state.hasBlockEntity()) {
+                            if (shulkerFallbackRgb != null && block instanceof ShulkerBoxBlock) {
+                                rgb = shulkerFallbackRgb;
+                            } else if (shulkerFallbackRgb != null || chestFallbackRgb != null) {
+                                BlockEntity be = world.getBlockEntity(cursor);
+                                if (shulkerFallbackRgb != null && be instanceof ShulkerBoxBlockEntity) {
+                                    rgb = shulkerFallbackRgb;
+                                } else if (chestFallbackRgb != null && be instanceof ChestBlockEntity) {
+                                    rgb = chestFallbackRgb;
+                                }
+                            }
+                        }
+
+                        if (rgb == null) continue;
+
+                        // Małe i duże (podwójne) skrzynie — jedna spójna ramka bez nakładania się połówek
+                        if (isChestLike(state)) {
+                            BlockPos posImmutable = cursor.toImmutable();
+                            if (visitedChests.contains(posImmutable)) continue;
+
+                            ChestType chestType = state.get(ChestBlock.CHEST_TYPE);
+                            if (chestType != ChestType.SINGLE) {
+                                Direction facing = state.get(ChestBlock.FACING);
+                                Direction toOther = ChestBlock.getFacing(state);
+                                BlockPos otherPos = posImmutable.offset(toOther);
+                                ChestType oppositeType = (chestType == ChestType.LEFT) ? ChestType.RIGHT : ChestType.LEFT;
+
+                                boolean paired = false;
+                                if (world.isChunkLoaded(otherPos.getX() >> 4, otherPos.getZ() >> 4)) {
+                                    BlockState otherState = world.getBlockState(otherPos);
+                                    if (otherState.getBlock() == block
+                                            && otherState.contains(ChestBlock.CHEST_TYPE)
+                                            && otherState.contains(ChestBlock.FACING)
+                                            && otherState.get(ChestBlock.CHEST_TYPE) == oppositeType
+                                            && otherState.get(ChestBlock.FACING) == facing) {
+                                        paired = true;
+                                    }
+                                }
+
+                                if (paired) {
+                                    visitedChests.add(posImmutable);
+                                    visitedChests.add(otherPos);
+                                    if (isUnderground(world, posImmutable, config) || isUnderground(world, otherPos, config)) {
+                                        found.add(createDoubleChestBox(posImmutable, otherPos, rgb));
+                                    }
+                                } else if (isUnderground(world, posImmutable, config)) {
+                                    visitedChests.add(posImmutable);
+                                    found.add(createSingleChestBox(posImmutable, rgb));
+                                }
+                            } else if (isUnderground(world, posImmutable, config)) {
+                                visitedChests.add(posImmutable);
+                                found.add(createSingleChestBox(posImmutable, rgb));
+                            }
+                        } else if (isUnderground(world, cursor, config)) {
+                            if (block == Blocks.ENDER_CHEST) {
+                                found.add(createSingleChestBox(cursor, rgb));
+                            } else {
+                                found.add(new CachedBox(
+                                        wx, wy, wz,
+                                        wx + 1.0f, wy + 1.0f, wz + 1.0f,
+                                        rgb
+                                ));
+                            }
+                        }
+
+                        if (found.size() >= MAX_CACHED_BOXES) {
                             CACHED_BLOCKS.clear();
                             CACHED_BLOCKS.addAll(found);
                             return;
@@ -238,11 +381,11 @@ public class UndergroundHighlighter {
             float alpha = Math.max(0.05f, Math.min(0.65f, config.fillOpacity));
 
             if (drawBlocks) {
-                for (CachedBlock entry : CACHED_BLOCKS) {
+                for (CachedBox entry : CACHED_BLOCKS) {
                     float[] rgb = entry.rgb;
                     addBoxQuads(fillConsumer, matrix,
-                            entry.pos.getX() - 0.002f, entry.pos.getY() - 0.002f, entry.pos.getZ() - 0.002f,
-                            entry.pos.getX() + 1.002f, entry.pos.getY() + 1.002f, entry.pos.getZ() + 1.002f,
+                            entry.minX - 0.002f, entry.minY - 0.002f, entry.minZ - 0.002f,
+                            entry.maxX + 0.002f, entry.maxY + 0.002f, entry.maxZ + 0.002f,
                             rgb[0], rgb[1], rgb[2], alpha);
                 }
             }
@@ -268,11 +411,11 @@ public class UndergroundHighlighter {
             VertexConsumer lineConsumer = consumers.getBuffer(linesLayer);
 
             if (drawBlocks) {
-                for (CachedBlock entry : CACHED_BLOCKS) {
+                for (CachedBox entry : CACHED_BLOCKS) {
                     float[] rgb = entry.rgb;
                     addBoxEdges(lineConsumer, matrix,
-                            entry.pos.getX() - 0.004f, entry.pos.getY() - 0.004f, entry.pos.getZ() - 0.004f,
-                            entry.pos.getX() + 1.004f, entry.pos.getY() + 1.004f, entry.pos.getZ() + 1.004f,
+                            entry.minX - 0.004f, entry.minY - 0.004f, entry.minZ - 0.004f,
+                            entry.maxX + 0.004f, entry.maxY + 0.004f, entry.maxZ + 0.004f,
                             rgb[0], rgb[1], rgb[2], 0.95f);
                 }
             }

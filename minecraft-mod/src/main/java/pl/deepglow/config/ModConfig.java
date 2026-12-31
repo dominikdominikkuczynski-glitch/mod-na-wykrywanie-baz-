@@ -42,6 +42,10 @@ public class ModConfig {
         config.highlightedBlocks.put("minecraft:deepslate_gold_ore", "#EAB308");
         config.highlightedBlocks.put("minecraft:ancient_debris", "#F97316");
         config.highlightedBlocks.put("minecraft:chest", "#F59E0B");
+        config.highlightedBlocks.put("minecraft:trapped_chest", "#EF4444");
+        config.highlightedBlocks.put("minecraft:ender_chest", "#22D3EE");
+        config.highlightedBlocks.put("minecraft:barrel", "#D97706");
+        config.highlightedBlocks.put("minecraft:shulker_box", "#A855F7");
         config.highlightedBlocks.put("minecraft:spawner", "#EC4899");
         config.highlightedBlocks.put("minecraft:budding_amethyst", "#A855F7");
         return config;

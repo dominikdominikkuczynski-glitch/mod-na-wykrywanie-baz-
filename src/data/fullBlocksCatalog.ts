@@ -71,9 +71,13 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['gold_block', 'Blok złota', 'Block of Gold', 'rudy', '#FACC15', '#FEF08A', '#FACC15', 'solid_noise'],
   ['iron_block', 'Blok żelaza', 'Block of Iron', 'rudy', '#CBD5E1', '#F8FAFC', '#CBD5E1', 'solid_noise'],
   ['copper_block', 'Blok miedzi', 'Block of Copper', 'rudy', '#C26A45', '#E89B74', '#FB923C', 'solid_noise'],
-  ['exposed_copper', 'Utleniona miedź', 'Exposed Copper', 'rudy', '#9C7D66', '#6F9981', '#FB923C', 'solid_noise'],
+  ['exposed_copper', 'Lekko utleniona miedź', 'Exposed Copper', 'rudy', '#9C7D66', '#6F9981', '#FB923C', 'solid_noise'],
   ['weathered_copper', 'Zwietrzała miedź', 'Weathered Copper', 'rudy', '#68967B', '#4A7562', '#10B981', 'solid_noise'],
-  ['oxidized_copper', 'Zoksydowana miedź', 'Oxidized Copper', 'rudy', '#52A384', '#387A61', '#2DD4BF', 'solid_noise'],
+  ['oxidized_copper', 'Utleniona miedź', 'Oxidized Copper', 'rudy', '#52A384', '#387A61', '#2DD4BF', 'solid_noise'],
+  ['waxed_copper_block', 'Woskowany blok miedzi', 'Waxed Block of Copper', 'rudy', '#C26A45', '#E89B74', '#FB923C', 'solid_noise'],
+  ['waxed_exposed_copper', 'Woskowana lekko utleniona miedź', 'Waxed Exposed Copper', 'rudy', '#9C7D66', '#6F9981', '#FB923C', 'solid_noise'],
+  ['waxed_weathered_copper', 'Woskowana zwietrzała miedź', 'Waxed Weathered Copper', 'rudy', '#68967B', '#4A7562', '#10B981', 'solid_noise'],
+  ['waxed_oxidized_copper', 'Woskowana utleniona miedź', 'Waxed Oxidized Copper', 'rudy', '#52A384', '#387A61', '#2DD4BF', 'solid_noise'],
   ['coal_block', 'Blok węgla', 'Block of Coal', 'rudy', '#1F2329', '#383E47', '#94A3B8', 'solid_noise'],
   ['lapis_block', 'Blok lapisu', 'Block of Lapis Lazuli', 'rudy', '#1D4ED8', '#60A5FA', '#3B82F6', 'solid_noise'],
   ['redstone_block', 'Blok redstone', 'Block of Redstone', 'rudy', '#DC2626', '#F87171', '#EF4444', 'solid_noise'],
@@ -130,13 +134,21 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['end_portal_frame', 'Rama portalu Endu', 'End Portal Frame', 'end', '#5B766E', '#DEDFA3', '#10B981', 'prismarine'],
   ['end_rod', 'Endowy słupek', 'End Rod', 'end', '#E8E3EC', '#FFFFFF', '#E2E8F0', 'solid_noise'],
   ['dragon_egg', 'Jajo smoka', 'Dragon Egg', 'end', '#131018', '#3B1F4A', '#A855F7', 'obsidian'],
-  ['shulker_box', 'Shulkerowa skrzynia', 'Shulker Box', 'end', '#8E5EA2', '#B784C9', '#A855F7', 'chest'],
 
   // === STRUKTURY, SKRZYNIE, UŻYTECZNE ===
-  ['chest', 'Skrzynia', 'Chest', 'struktury', '#A47228', '#C99846', '#F59E0B', 'chest', true, '#593A10'],
-  ['trapped_chest', 'Skrzynia-pułapka', 'Trapped Chest', 'struktury', '#A47228', '#DC2626', '#EF4444', 'chest', false, '#593A10'],
-  ['ender_chest', 'Skrzynia Endu', 'Ender Chest', 'struktury', '#1E2E2E', '#2DD4BF', '#22D3EE', 'chest', false, '#0F1A1A'],
-  ['barrel', 'Beczka', 'Barrel', 'struktury', '#876238', '#A8804C', '#D97706', 'barrel'],
+  ['chest', 'Skrzynia (małe, duże, pułapki, miedziane)', 'Chest', 'struktury', '#A47228', '#C99846', '#F59E0B', 'chest', true, '#593A10'],
+  ['trapped_chest', 'Skrzynia-pułapka (małe i duże)', 'Trapped Chest', 'struktury', '#A47228', '#DC2626', '#EF4444', 'chest', true, '#593A10'],
+  ['ender_chest', 'Skrzynia Endu', 'Ender Chest', 'struktury', '#1E2E2E', '#2DD4BF', '#22D3EE', 'chest', true, '#0F1A1A'],
+  ['barrel', 'Beczka', 'Barrel', 'struktury', '#876238', '#A8804C', '#D97706', 'barrel', true],
+  ['shulker_box', 'Shulkerowa skrzynia (wszystkie kolory i nazwy)', 'Shulker Box', 'struktury', '#8E5EA2', '#B784C9', '#A855F7', 'chest', true],
+  ['copper_chest', 'Miedziana skrzynia', 'Copper Chest', 'struktury', '#C26A45', '#E89B74', '#FB923C', 'chest', false, '#6E3B23'],
+  ['exposed_copper_chest', 'Lekko utleniona miedziana skrzynia', 'Exposed Copper Chest', 'struktury', '#9C7D66', '#6F9981', '#FB923C', 'chest', false, '#5B493B'],
+  ['weathered_copper_chest', 'Zwietrzała miedziana skrzynia', 'Weathered Copper Chest', 'struktury', '#68967B', '#4A7562', '#10B981', 'chest', false, '#3C5949'],
+  ['oxidized_copper_chest', 'Utleniona miedziana skrzynia', 'Oxidized Copper Chest', 'struktury', '#52A384', '#387A61', '#2DD4BF', 'chest', false, '#2E5E4B'],
+  ['waxed_copper_chest', 'Woskowana miedziana skrzynia', 'Waxed Copper Chest', 'struktury', '#C26A45', '#E89B74', '#FB923C', 'chest', false, '#6E3B23'],
+  ['waxed_exposed_copper_chest', 'Woskowana lekko utleniona miedziana skrzynia', 'Waxed Exposed Copper Chest', 'struktury', '#9C7D66', '#6F9981', '#FB923C', 'chest', false, '#5B493B'],
+  ['waxed_weathered_copper_chest', 'Woskowana zwietrzała miedziana skrzynia', 'Waxed Weathered Copper Chest', 'struktury', '#68967B', '#4A7562', '#10B981', 'chest', false, '#3C5949'],
+  ['waxed_oxidized_copper_chest', 'Woskowana utleniona miedziana skrzynia', 'Waxed Oxidized Copper Chest', 'struktury', '#52A384', '#387A61', '#2DD4BF', 'chest', false, '#2E5E4B'],
   ['spawner', 'Spawner potworów', 'Monster Spawner', 'struktury', '#1F2D36', '#FB923C', '#EC4899', 'spawner', true, '#435866'],
   ['trial_spawner', 'Spawner prób', 'Trial Spawner', 'struktury', '#2D3C45', '#E07A47', '#FB7185', 'trial_spawner'],
   ['vault', 'Skarbiec prób', 'Vault', 'struktury', '#2B3A42', '#38BDF8', '#22D3EE', 'trial_spawner'],
@@ -145,6 +157,8 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['blast_furnace', 'Piec hutniczy', 'Blast Furnace', 'struktury', '#58585E', '#3A3A40', '#94A3B8', 'spawner'],
   ['smoker', 'Wędzarnia', 'Smoker', 'struktury', '#6B5844', '#4B4B4B', '#D97706', 'spawner'],
   ['anvil', 'Kowadło', 'Anvil', 'struktury', '#454549', '#616167', '#94A3B8', 'solid_noise'],
+  ['chipped_anvil', 'Wyszczerbione kowadło', 'Chipped Anvil', 'struktury', '#454549', '#5A5A60', '#94A3B8', 'solid_noise'],
+  ['damaged_anvil', 'Uszkodzone kowadło', 'Damaged Anvil', 'struktury', '#3E3E42', '#525258', '#94A3B8', 'solid_noise'],
   ['enchanting_table', 'Stół do zaklinania', 'Enchanting Table', 'struktury', '#1C142B', '#EF4444', '#A855F7', 'crying_obsidian'],
   ['bookshelf', 'Biblioteczka', 'Bookshelf', 'struktury', '#8F6B40', '#B91C1C', '#F59E0B', 'barrel'],
   ['chiseled_bookshelf', 'Rzeźbiona biblioteczka', 'Chiseled Bookshelf', 'struktury', '#947042', '#6B4E2B', '#F59E0B', 'barrel'],
@@ -175,6 +189,7 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['sculk_catalyst', 'Katalizator sculku', 'Sculk Catalyst', 'struktury', '#10272E', '#D8D4C2', '#06B6D4', 'obsidian'],
   ['sculk_shrieker', 'Wrzeszczący sculk', 'Sculk Shrieker', 'struktury', '#0E222A', '#34D399', '#22D3EE', 'obsidian'],
   ['sculk_sensor', 'Czujnik sculku', 'Sculk Sensor', 'struktury', '#0F2E36', '#22D3EE', '#22D3EE', 'obsidian'],
+  ['calibrated_sculk_sensor', 'Skalibrowany czujnik sculku', 'Calibrated Sculk Sensor', 'struktury', '#0F2E36', '#A855F7', '#A855F7', 'obsidian'],
   ['reinforced_deepslate', 'Wzmocniony łupek', 'Reinforced Deepslate', 'struktury', '#2C3336', '#69756E', '#10B981', 'ore_deepslate'],
   ['suspicious_sand', 'Podejrzany piasek', 'Suspicious Sand', 'struktury', '#D8C592', '#AD9762', '#FACC15', 'solid_noise'],
   ['suspicious_gravel', 'Podejrzany żwir', 'Suspicious Gravel', 'struktury', '#857E7C', '#5C5755', '#FB923C', 'solid_noise'],
@@ -183,17 +198,30 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['rail', 'Tory', 'Rail', 'struktury', '#7A7A7A', '#8C6B43', '#94A3B8', 'barrel'],
   ['powered_rail', 'Zasilane tory', 'Powered Rail', 'struktury', '#C49A3A', '#DC2626', '#FACC15', 'barrel'],
   ['torch', 'Pochodnia', 'Torch', 'struktury', '#8C6839', '#FDE047', '#FACC15', 'solid_noise'],
+  ['copper_torch', 'Miedziana pochodnia', 'Copper Torch', 'struktury', '#9E5F3E', '#4ADE80', '#22C55E', 'solid_noise'],
   ['lantern', 'Latarnia', 'Lantern', 'struktury', '#383E46', '#FB923C', '#FACC15', 'spawner'],
   ['soul_lantern', 'Latarnia dusz', 'Soul Lantern', 'struktury', '#383E46', '#22D3EE', '#22D3EE', 'spawner'],
+  ['copper_lantern', 'Miedziana latarnia', 'Copper Lantern', 'struktury', '#C26A45', '#4ADE80', '#22C55E', 'spawner'],
+  ['exposed_copper_lantern', 'Lekko utleniona miedziana latarnia', 'Exposed Copper Lantern', 'struktury', '#9C7D66', '#4ADE80', '#22C55E', 'spawner'],
+  ['weathered_copper_lantern', 'Zwietrzała miedziana latarnia', 'Weathered Copper Lantern', 'struktury', '#68967B', '#4ADE80', '#22C55E', 'spawner'],
+  ['oxidized_copper_lantern', 'Utleniona miedziana latarnia', 'Oxidized Copper Lantern', 'struktury', '#52A384', '#4ADE80', '#22C55E', 'spawner'],
   ['sea_lantern', 'Morska latarnia', 'Sea Lantern', 'struktury', '#A9D6D0', '#E8FBF9', '#22D3EE', 'prismarine'],
   ['heavy_core', 'Ciężki rdzeń', 'Heavy Core', 'struktury', '#4B4E54', '#767A82', '#94A3B8', 'solid_noise'],
   ['crafter', 'Rzemieślnik', 'Crafter', 'struktury', '#696A6E', '#9C6245', '#FB923C', 'chest'],
+  ['composter', 'Kompostownik', 'Composter', 'struktury', '#8F6A3A', '#5C4324', '#D97706', 'barrel'],
+  ['lightning_rod', 'Piorunochron', 'Lightning Rod', 'struktury', '#C26A45', '#E89B74', '#FB923C', 'solid_noise'],
   ['copper_bulb', 'Miedziana żarówka', 'Copper Bulb', 'struktury', '#A65D3B', '#FDE047', '#FB923C', 'spawner'],
   ['copper_grate', 'Miedziana krata', 'Copper Grate', 'struktury', '#B36640', '#703E26', '#FB923C', 'spawner'],
+  ['copper_bars', 'Miedziane kraty', 'Copper Bars', 'struktury', '#C26A45', '#E89B74', '#FB923C', 'spawner'],
+  ['copper_chain', 'Miedziany łańcuch', 'Copper Chain', 'struktury', '#C26A45', '#E89B74', '#FB923C', 'solid_noise'],
+  ['copper_golem_statue', 'Posąg miedzianego golema', 'Copper Golem Statue', 'struktury', '#C26A45', '#6F9981', '#FB923C', 'solid_noise'],
   ['iron_bars', 'Żelazne kraty', 'Iron Bars', 'struktury', '#6B7280', '#9CA3AF', '#94A3B8', 'spawner'],
-  ['chain', 'Łańcuch', 'Chain', 'struktury', '#3F444E', '#676E7D', '#94A3B8', 'solid_noise'],
+  ['iron_chain', 'Żelazny łańcuch', 'Iron Chain', 'struktury', '#3F444E', '#676E7D', '#94A3B8', 'solid_noise'],
+  ['iron_door', 'Żelazne drzwi', 'Iron Door', 'struktury', '#CBD5E1', '#64748B', '#94A3B8', 'spawner'],
+  ['oak_door', 'Dębowe drzwi', 'Oak Door', 'struktury', '#A2824E', '#6D5031', '#D97706', 'barrel'],
+  ['iron_trapdoor', 'Żelazna klapa', 'Iron Trapdoor', 'struktury', '#CBD5E1', '#64748B', '#94A3B8', 'spawner'],
+  ['oak_trapdoor', 'Dębowa klapa', 'Oak Trapdoor', 'struktury', '#A2824E', '#6D5031', '#D97706', 'barrel'],
   ['ladder', 'Drabina', 'Ladder', 'struktury', '#9C7644', '#6E512B', '#D97706', 'barrel'],
-  ['bed', 'Łóżko', 'Bed', 'struktury', '#DC2626', '#F8FAFC', '#EF4444', 'solid_noise'],
   ['sponge', 'Gąbka', 'Sponge', 'struktury', '#C4BE45', '#96912B', '#FACC15', 'solid_noise'],
   ['wet_sponge', 'Mokra gąbka', 'Wet Sponge', 'struktury', '#9EA348', '#6B7028', '#84CC16', 'solid_noise'],
   ['prismarine', 'Pryzmaryn', 'Prismarine', 'struktury', '#589C92', '#3F7872', '#2DD4BF', 'prismarine'],
@@ -273,10 +301,8 @@ const CORE_BLOCKS: TupleEntry[] = [
   ['bamboo_block', 'Blok bambusa', 'Block of Bamboo', 'natura', '#7B9436', '#9CB84C', '#84CC16', 'tuff'],
   ['red_mushroom_block', 'Blok czerwonego grzyba', 'Red Mushroom Block', 'natura', '#C42E2E', '#F1ECE4', '#EF4444', 'solid_noise'],
   ['brown_mushroom_block', 'Blok brązowego grzyba', 'Brown Mushroom Block', 'natura', '#8F6B4E', '#705139', '#D97706', 'solid_noise'],
-  ['bone_meal', 'Mączka kostna (składowana)', 'Bone Meal Block', 'natura', '#E5E7EB', '#CBD5E1', '#E2E8F0', 'solid_noise'],
   ['water', 'Woda', 'Water', 'natura', '#2B6CB0', '#63B3ED', '#3B82F6', 'tuff'],
   ['lava', 'Lawa', 'Lava', 'natura', '#E85A18', '#FACC15', '#F97316', 'ore_nether'],
-  ['magma_cream', 'Blok magmowy', 'Magma Cream Deposit', 'natura', '#C2410C', '#FDBA74', '#FB923C', 'ore_nether'],
   ['pale_moss_block', 'Blok bladego mchu', 'Pale Moss Block', 'natura', '#8A918A', '#A8B0A8', '#94A3B8', 'solid_noise'],
   ['creaking_heart', 'Serce skrzypca', 'Creaking Heart', 'natura', '#4A4644', '#F97316', '#FB923C', 'spawner'],
 
@@ -361,9 +387,39 @@ function buildCatalog(): BlockDefinition[] {
       baseHex: slug === 'cherry' ? '#DF9BB4' : slug === 'pale_oak' ? '#AEB3AE' : '#3E7A2B',
       accentHex: slug === 'cherry' ? '#F7C6D6' : slug === 'pale_oak' ? '#CFD4CF' : '#5EA844',
     });
+    list.push({
+      id: `minecraft:${slug}_shelf`,
+      namePl: `${pl} półka`,
+      nameEn: `${en} Shelf`,
+      category: 'struktury',
+      defaultColor: '#F59E0B',
+      defaultEnabled: false,
+      textureKind: 'barrel',
+      baseHex: plankHex,
+      accentHex: logHex,
+    });
   }
 
-  // Colored block families: wool, concrete, terracotta, stained_glass, concrete_powder, shulker_box (96 blocks)
+  // Nether shelves (MC 1.21.9+ / 1.21.11)
+  const netherShelves: Array<[string, string, string, string, string]> = [
+    ['crimson', 'Szkarłatna', 'Crimson', '#6A2E46', '#843B57'],
+    ['warped', 'Spaczona', 'Warped', '#2B6E6E', '#3A8F8E'],
+  ];
+  for (const [slug, pl, en, baseHex, accentHex] of netherShelves) {
+    list.push({
+      id: `minecraft:${slug}_shelf`,
+      namePl: `${pl} półka`,
+      nameEn: `${en} Shelf`,
+      category: 'struktury',
+      defaultColor: '#F59E0B',
+      defaultEnabled: false,
+      textureKind: 'barrel',
+      baseHex,
+      accentHex,
+    });
+  }
+
+  // Colored block families: wool, concrete, terracotta, stained_glass, concrete_powder, shulker_box, bed (112 blocks)
   const colorFamilies: Array<{
     suffix: string;
     plNoun: string;
@@ -376,6 +432,7 @@ function buildCatalog(): BlockDefinition[] {
     { suffix: 'stained_glass', plNoun: 'szkło', enNoun: 'Stained Glass', textureKind: 'spawner' },
     { suffix: 'concrete_powder', plNoun: 'cement', enNoun: 'Concrete Powder', textureKind: 'solid_noise' },
     { suffix: 'shulker_box', plNoun: 'shulker box', enNoun: 'Shulker Box', textureKind: 'chest' },
+    { suffix: 'bed', plNoun: 'łóżko', enNoun: 'Bed', textureKind: 'solid_noise' },
   ];
 
   for (const fam of colorFamilies) {
@@ -384,7 +441,7 @@ function buildCatalog(): BlockDefinition[] {
         id: `minecraft:${slug}_${fam.suffix}`,
         namePl: `${plAdj} ${fam.plNoun}`,
         nameEn: `${enAdj} ${fam.enNoun}`,
-        category: fam.suffix === 'shulker_box' ? 'struktury' : 'kolorowe',
+        category: fam.suffix === 'shulker_box' || fam.suffix === 'bed' ? 'struktury' : 'kolorowe',
         defaultColor: hex === '#1F2937' ? '#94A3B8' : hex,
         defaultEnabled: false,
         textureKind: fam.textureKind,

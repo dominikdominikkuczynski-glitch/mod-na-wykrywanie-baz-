@@ -209,11 +209,21 @@ public class BlockHighlighterScreen extends Screen {
             if (onlySelected && !enabled) continue;
             if (!query.isEmpty()
                     && !item.displayName.toLowerCase(Locale.ROOT).contains(query)
-                    && !item.id.toLowerCase(Locale.ROOT).contains(query)) {
+                    && !item.id.toLowerCase(Locale.ROOT).contains(query)
+                    && !familyHint(item.id).toLowerCase(Locale.ROOT).contains(query)) {
                 continue;
             }
             this.blockList.addItem(new BlockRow(item));
         }
+    }
+
+    private String familyHint(String id) {
+        return switch (id) {
+            case "minecraft:chest" -> "małe, duże, pułapki, miedziane";
+            case "minecraft:trapped_chest" -> "małe i duże";
+            case "minecraft:shulker_box" -> "wszystkie kolory i nazwy";
+            default -> "";
+        };
     }
 
     @Override
@@ -306,7 +316,9 @@ public class BlockHighlighterScreen extends Screen {
             }
 
             context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 44, y + 4, enabled ? 0xFFFFFF : 0xCBD5E1);
-            context.drawText(BlockHighlighterScreen.this.textRenderer, data.id, x + 44, y + 14, 0x64748B, false);
+            String hint = familyHint(data.id);
+            String subtitle = hint.isEmpty() ? data.id : data.id + " (" + hint + ")";
+            context.drawText(BlockHighlighterScreen.this.textRenderer, subtitle, x + 44, y + 14, 0x64748B, false);
 
             if (enabled) {
                 int swX = x + entryWidth - 58;

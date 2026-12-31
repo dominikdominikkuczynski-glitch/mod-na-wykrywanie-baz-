@@ -18,6 +18,10 @@
     "minecraft:deepslate_gold_ore": "#EAB308",
     "minecraft:ancient_debris": "#F97316",
     "minecraft:chest": "#F59E0B",
+    "minecraft:trapped_chest": "#EF4444",
+    "minecraft:ender_chest": "#22D3EE",
+    "minecraft:barrel": "#D97706",
+    "minecraft:shulker_box": "#A855F7",
     "minecraft:spawner": "#EC4899",
     "minecraft:budding_amethyst": "#A855F7"
   }
