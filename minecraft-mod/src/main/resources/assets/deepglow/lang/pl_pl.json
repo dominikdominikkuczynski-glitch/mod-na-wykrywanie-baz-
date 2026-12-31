@@ -1,5 +1,5 @@
 {
-  "category.deepglow": "DeepGlow — Podświetlanie bloków",
+  "key.category.deepglow.main": "DeepGlow — Podświetlanie bloków",
   "key.deepglow.open_gui": "Otwórz GUI wyboru bloków",
   "key.deepglow.toggle": "Włącz / wyłącz podświetlanie bloków",
   "screen.deepglow.title": "DeepGlow — Bloki pod ziemią i gracze"

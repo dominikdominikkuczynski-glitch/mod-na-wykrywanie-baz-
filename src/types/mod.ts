@@ -13,7 +13,7 @@ export type UndergroundMode = 'buried' | 'below_y' | 'both';
 
 export type HighlightStyle = 'outline' | 'filled' | 'both';
 
-export type MinecraftVersion = '1.21.4' | '1.21.1' | '1.20.4';
+export type MinecraftVersion = '1.21.11' | '1.21.4' | '1.21.1' | '1.20.4';
 
 export type AppView = 'preview' | 'gui' | 'code' | 'install';
 

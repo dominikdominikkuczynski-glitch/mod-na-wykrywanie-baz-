@@ -750,8 +750,8 @@ export function ModGuiPanel({ config, onConfigChange, isOverlay = false, onClose
 
           <div>
             <label className="mb-1.5 block text-xs text-[#98a2b3]">Wersja Minecraft (Fabric)</label>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-black/30 p-1">
-              {(['1.21.4', '1.21.1', '1.20.4'] as MinecraftVersion[]).map((ver) => (
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-black/30 p-1">
+              {(['1.21.11', '1.21.4', '1.21.1', '1.20.4'] as MinecraftVersion[]).map((ver) => (
                 <button
                   key={ver}
                   type="button"

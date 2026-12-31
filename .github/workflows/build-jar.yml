@@ -28,10 +28,10 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Skonfiguruj Gradle 8.11.1
+      - name: Skonfiguruj Gradle 9.2.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.2.1'
 
       - name: Zbuduj plik .jar moda Fabric
         run: gradle build --no-daemon
@@ -39,7 +39,7 @@ jobs:
       - name: Udostępnij gotowy plik .jar jako artefakt
         uses: actions/upload-artifact@v4
         with:
-          name: deepglow-1.21.4-jar
+          name: deepglow-1.21.11-jar
           path: |
             minecraft-mod/build/libs/*.jar
             !minecraft-mod/build/libs/*-sources.jar

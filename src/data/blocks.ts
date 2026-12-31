@@ -65,7 +65,7 @@ export const DEFAULT_MOD_CONFIG: ModConfig = {
   modEnabled: true,
   highlightPlayers: true,
   playersColor: '#FF4D6D',
-  mcVersion: '1.21.4',
+  mcVersion: '1.21.11',
   openGuiKey: 'G',
   toggleModKey: 'O',
   undergroundMode: 'buried',
@@ -137,7 +137,10 @@ export function loadSavedConfig(): ModConfig {
           ? parsed.playersColor.toUpperCase()
           : DEFAULT_MOD_CONFIG.playersColor,
       mcVersion:
-        parsed.mcVersion === '1.20.4' || parsed.mcVersion === '1.21.1' || parsed.mcVersion === '1.21.4'
+        parsed.mcVersion === '1.20.4' ||
+        parsed.mcVersion === '1.21.1' ||
+        parsed.mcVersion === '1.21.4' ||
+        parsed.mcVersion === '1.21.11'
           ? parsed.mcVersion
           : DEFAULT_MOD_CONFIG.mcVersion,
       openGuiKey: typeof parsed.openGuiKey === 'string' ? parsed.openGuiKey : DEFAULT_MOD_CONFIG.openGuiKey,

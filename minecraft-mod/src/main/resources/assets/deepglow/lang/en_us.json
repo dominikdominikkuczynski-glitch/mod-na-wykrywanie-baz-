@@ -1,5 +1,5 @@
 {
-  "category.deepglow": "DeepGlow — Underground Highlighter",
+  "key.category.deepglow.main": "DeepGlow — Underground Highlighter",
   "key.deepglow.open_gui": "Open Block Highlighter GUI",
   "key.deepglow.toggle": "Toggle Block Highlighting",
   "screen.deepglow.title": "DeepGlow — Underground Blocks & Players"

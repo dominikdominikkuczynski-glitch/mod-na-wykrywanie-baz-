@@ -13,6 +13,17 @@ interface VersionSpec {
 }
 
 const VERSION_SPECS: Record<MinecraftVersion, VersionSpec> = {
+  '1.21.11': {
+    minecraft: '1.21.11',
+    yarn: '1.21.11+build.4',
+    loader: '0.18.4',
+    fabricApi: '0.141.1+1.21.11',
+    loom: '1.14-SNAPSHOT',
+    java: 21,
+    javaEnum: 'VERSION_21',
+    useIdentifierOf: true,
+    useShaderProgramKeys: false,
+  },
   '1.21.4': {
     minecraft: '1.21.4',
     yarn: '1.21.4+build.8',
@@ -406,8 +417,9 @@ java {
           entrypoints: {
             client: ['pl.deepglow.DeepGlowClient'],
           },
+          ...(config.mcVersion === '1.21.11' ? { mixins: ['deepglow.mixins.json'] } : {}),
           depends: {
-            fabricloader: `>=${spec.loader}`,
+            fabricloader: `>=${config.mcVersion === '1.21.11' ? '0.18.1' : spec.loader}`,
             minecraft: `~${spec.minecraft}`,
             java: `>=${spec.java}`,
             'fabric-api': '*',
@@ -417,17 +429,44 @@ java {
         2,
       ),
     },
+    ...(config.mcVersion === '1.21.11'
+      ? [
+          {
+            path: 'src/main/resources/deepglow.mixins.json',
+            language: 'json' as const,
+            description: 'Konfiguracja Mixina WorldRendererMixin (wymagana w MC 1.21.11)',
+            content: JSON.stringify(
+              {
+                required: true,
+                package: 'pl.deepglow.mixin',
+                compatibilityLevel: 'JAVA_21',
+                client: ['WorldRendererMixin'],
+                injectors: { defaultRequire: 1 },
+              },
+              null,
+              2,
+            ),
+          },
+        ]
+      : []),
     {
       path: 'src/main/resources/assets/deepglow/lang/pl_pl.json',
       language: 'json',
       description: 'Polskie tłumaczenia klawiszy i interfejsu moda',
       content: JSON.stringify(
-        {
-          'category.deepglow': 'DeepGlow — Podświetlanie bloków',
-          'key.deepglow.open_gui': 'Otwórz GUI wyboru bloków',
-          'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie',
-          'screen.deepglow.title': 'DeepGlow — Bloki pod ziemią',
-        },
+        config.mcVersion === '1.21.11'
+          ? {
+              'key.category.deepglow.main': 'DeepGlow — Podświetlanie bloków',
+              'key.deepglow.open_gui': 'Otwórz GUI wyboru bloków',
+              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie',
+              'screen.deepglow.title': 'DeepGlow — Bloki pod ziemią',
+            }
+          : {
+              'category.deepglow': 'DeepGlow — Podświetlanie bloków',
+              'key.deepglow.open_gui': 'Otwórz GUI wyboru bloków',
+              'key.deepglow.toggle': 'Włącz / wyłącz podświetlanie',
+              'screen.deepglow.title': 'DeepGlow — Bloki pod ziemią',
+            },
         null,
         2,
       ),
@@ -437,12 +476,19 @@ java {
       language: 'json',
       description: 'Angielskie tłumaczenia klawiszy i interfejsu',
       content: JSON.stringify(
-        {
-          'category.deepglow': 'DeepGlow — Underground Highlighter',
-          'key.deepglow.open_gui': 'Open Block Highlighter GUI',
-          'key.deepglow.toggle': 'Toggle Highlighting',
-          'screen.deepglow.title': 'DeepGlow — Underground Blocks',
-        },
+        config.mcVersion === '1.21.11'
+          ? {
+              'key.category.deepglow.main': 'DeepGlow — Underground Highlighter',
+              'key.deepglow.open_gui': 'Open Block Highlighter GUI',
+              'key.deepglow.toggle': 'Toggle Highlighting',
+              'screen.deepglow.title': 'DeepGlow — Underground Blocks',
+            }
+          : {
+              'category.deepglow': 'DeepGlow — Underground Highlighter',
+              'key.deepglow.open_gui': 'Open Block Highlighter GUI',
+              'key.deepglow.toggle': 'Toggle Highlighting',
+              'screen.deepglow.title': 'DeepGlow — Underground Blocks',
+            },
         null,
         2,
       ),
@@ -458,14 +504,14 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
+import net.minecraft.text.Text;${config.mcVersion === '1.21.11' ? '\nimport net.minecraft.util.Identifier;' : ''}
 import org.lwjgl.glfw.GLFW;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.gui.BlockHighlighterScreen;
 import pl.deepglow.render.UndergroundHighlighter;
 
 public class DeepGlowClient implements ClientModInitializer {
-    public static final String MOD_ID = "deepglow";
+    public static final String MOD_ID = "deepglow";${config.mcVersion === '1.21.11' ? '\n    public static final KeyBinding.Category KEY_CATEGORY = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));' : ''}
     public static ModConfig CONFIG;
 
     private static KeyBinding openGuiKey;
@@ -480,17 +526,16 @@ public class DeepGlowClient implements ClientModInitializer {
                 "key.deepglow.open_gui",
                 InputUtil.Type.KEYSYM,
                 ${getGlfwKey(config.openGuiKey)},
-                "category.deepglow"
+                ${config.mcVersion === '1.21.11' ? 'KEY_CATEGORY' : '"category.deepglow"'}
         ));
 
         toggleModKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.deepglow.toggle",
                 InputUtil.Type.KEYSYM,
                 ${getGlfwKey(config.toggleModKey)},
-                "category.deepglow"
+                ${config.mcVersion === '1.21.11' ? 'KEY_CATEGORY' : '"category.deepglow"'}
         ));
-
-        UndergroundHighlighter.register();
+${config.mcVersion === '1.21.11' ? '' : '\n        UndergroundHighlighter.register();\n'}
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) return;
@@ -618,11 +663,395 @@ ${defaultBlocksMapJava}
 }
 `,
     },
+    ...(config.mcVersion === '1.21.11'
+      ? [
+          {
+            path: 'src/main/java/pl/deepglow/mixin/WorldRendererMixin.java',
+            language: 'java' as const,
+            description: 'Mixin podpinający renderer podświetlenia pod WorldRenderer.render w MC 1.21.11',
+            content: `package pl.deepglow.mixin;
+
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.client.util.ObjectAllocator;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import pl.deepglow.render.UndergroundHighlighter;
+
+@Mixin(WorldRenderer.class)
+public class WorldRendererMixin {
+    @Inject(method = "render", at = @At("RETURN"))
+    private void deepglow$renderHighlights(
+            ObjectAllocator allocator,
+            RenderTickCounter tickCounter,
+            boolean renderBlockOutline,
+            Camera camera,
+            Matrix4f positionMatrix,
+            Matrix4f basicProjectionMatrix,
+            Matrix4f projectionMatrix,
+            GpuBufferSlice fogBuffer,
+            Vector4f fogColor,
+            boolean renderSky,
+            CallbackInfo ci
+    ) {
+        UndergroundHighlighter.render(tickCounter, camera, positionMatrix);
+    }
+}
+`,
+          },
+        ]
+      : []),
     {
       path: 'src/main/java/pl/deepglow/render/UndergroundHighlighter.java',
       language: 'java',
       description: 'Skaner bloków pod ziemią i renderer X-ray (obrys / wypełnienie)',
-      content: `package pl.deepglow.render;
+      content:
+        config.mcVersion === '1.21.11'
+          ? `package pl.deepglow.render;
+
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderSetup;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Heightmap;
+import org.joml.Matrix4f;
+import pl.deepglow.DeepGlowClient;
+import pl.deepglow.config.ModConfig;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class UndergroundHighlighter {
+    private static final List<CachedBlock> CACHED_BLOCKS = new ArrayList<>();
+
+    private record CachedBlock(BlockPos pos, float[] rgb) {}
+
+    private static final class Layers {
+        private static final RenderPipeline FILL_XRAY_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_fill_xray"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline FILL_DEPTH_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_fill_depth"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline LINES_XRAY_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_lines_xray"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.DEBUG_LINES)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline LINES_DEPTH_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_lines_depth"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.DEBUG_LINES)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+                        .build()
+        );
+
+        static final RenderLayer FILL_XRAY = RenderLayer.of(
+                "deepglow_fill_xray",
+                RenderSetup.builder(FILL_XRAY_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer FILL_DEPTH = RenderLayer.of(
+                "deepglow_fill_depth",
+                RenderSetup.builder(FILL_DEPTH_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer LINES_XRAY = RenderLayer.of(
+                "deepglow_lines_xray",
+                RenderSetup.builder(LINES_XRAY_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer LINES_DEPTH = RenderLayer.of(
+                "deepglow_lines_depth",
+                RenderSetup.builder(LINES_DEPTH_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+    }
+
+    public static void invalidateCache() {
+        CACHED_BLOCKS.clear();
+    }
+
+    public static boolean isUnderground(ClientWorld world, BlockPos pos, ModConfig config) {
+        boolean belowYLimit = pos.getY() <= config.maxY;
+        if ("below_y".equals(config.undergroundMode)) {
+            return belowYLimit;
+        }
+        int surfaceY = world.getTopY(Heightmap.Type.WORLD_SURFACE, pos.getX(), pos.getZ());
+        boolean buriedUnderTerrain = pos.getY() < surfaceY - 1
+                && !world.isSkyVisible(pos.up())
+                && hasSolidCoverAbove(world, pos, surfaceY);
+        if ("both".equals(config.undergroundMode)) {
+            return belowYLimit && buriedUnderTerrain;
+        }
+        return buriedUnderTerrain;
+    }
+
+    private static boolean hasSolidCoverAbove(ClientWorld world, BlockPos pos, int surfaceY) {
+        int maxCheck = Math.min(surfaceY, pos.getY() + 12);
+        BlockPos.Mutable check = pos.mutableCopy();
+        for (int y = pos.getY() + 1; y <= maxCheck; y++) {
+            check.setY(y);
+            BlockState above = world.getBlockState(check);
+            if (!above.isAir() && above.isOpaqueFullCube()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void rescan(MinecraftClient client) {
+        ClientWorld world = client.world;
+        ModConfig config = DeepGlowClient.CONFIG;
+        if (world == null || client.player == null || config.highlightedBlocks.isEmpty()) {
+            CACHED_BLOCKS.clear();
+            return;
+        }
+
+        Map<Block, float[]> targets = new HashMap<>();
+        for (Map.Entry<String, String> entry : config.highlightedBlocks.entrySet()) {
+            Identifier id = Identifier.tryParse(entry.getKey());
+            if (id == null) continue;
+            Block block = Registries.BLOCK.get(id);
+            if (block != null && block != Blocks.AIR) {
+                targets.put(block, ModConfig.hexToRgb(entry.getValue()));
+            }
+        }
+
+        if (targets.isEmpty()) {
+            CACHED_BLOCKS.clear();
+            return;
+        }
+
+        int radius = Math.max(8, Math.min(64, config.scanRadius));
+        BlockPos origin = client.player.getBlockPos();
+        int minY = world.getBottomY();
+        int maxWorldY = world.getTopYInclusive();
+        int maxY = Math.min(maxWorldY, "buried".equals(config.undergroundMode) ? maxWorldY : config.maxY);
+
+        List<CachedBlock> found = new ArrayList<>();
+        BlockPos.Mutable cursor = new BlockPos.Mutable();
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int wx = origin.getX() + dx;
+                int wz = origin.getZ() + dz;
+                if (!world.isChunkLoaded(wx >> 4, wz >> 4)) continue;
+
+                int top = Math.min(maxY, world.getTopY(Heightmap.Type.WORLD_SURFACE, wx, wz));
+                for (int wy = minY; wy <= top; wy++) {
+                    cursor.set(wx, wy, wz);
+                    Block block = world.getBlockState(cursor).getBlock();
+                    float[] rgb = targets.get(block);
+                    if (rgb != null && isUnderground(world, cursor, config)) {
+                        found.add(new CachedBlock(cursor.toImmutable(), rgb));
+                        if (found.size() >= 4000) {
+                            CACHED_BLOCKS.clear();
+                            CACHED_BLOCKS.addAll(found);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        CACHED_BLOCKS.clear();
+        CACHED_BLOCKS.addAll(found);
+    }
+
+    public static void render(RenderTickCounter tickCounter, Camera camera, Matrix4f positionMatrix) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ModConfig config = DeepGlowClient.CONFIG;
+        if (config == null || client.world == null || camera == null || positionMatrix == null) {
+            return;
+        }
+
+        boolean drawBlocks = config.enabled && !CACHED_BLOCKS.isEmpty();
+        boolean drawPlayers = config.highlightPlayers && client.world.getPlayers().size() > 1;
+        if (!drawBlocks && !drawPlayers) {
+            return;
+        }
+
+        Vec3d camPos = camera.getPos();
+        MatrixStack matrices = new MatrixStack();
+        matrices.multiplyPositionMatrix(positionMatrix);
+        matrices.translate(-camPos.x, -camPos.y, -camPos.z);
+        Matrix4f matrix = matrices.peek().getPositionMatrix();
+
+        VertexConsumerProvider.Immediate consumers = client.getBufferBuilders().getEntityVertexConsumers();
+        float tickProgress = tickCounter.getTickProgress(true);
+        float[] playerRgb = ModConfig.hexToRgb(config.playersColor);
+
+        if ("filled".equals(config.highlightStyle) || "both".equals(config.highlightStyle)) {
+            RenderLayer fillLayer = config.throughWalls ? Layers.FILL_XRAY : Layers.FILL_DEPTH;
+            VertexConsumer fillConsumer = consumers.getBuffer(fillLayer);
+            float alpha = Math.max(0.05f, Math.min(0.65f, config.fillOpacity));
+            if (drawBlocks) {
+                for (CachedBlock entry : CACHED_BLOCKS) {
+                    float[] rgb = entry.rgb;
+                    addBoxQuads(fillConsumer, matrix, entry.pos.getX() - 0.002f, entry.pos.getY() - 0.002f, entry.pos.getZ() - 0.002f,
+                            entry.pos.getX() + 1.002f, entry.pos.getY() + 1.002f, entry.pos.getZ() + 1.002f, rgb[0], rgb[1], rgb[2], alpha);
+                }
+            }
+            if (drawPlayers) {
+                for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
+                    if (p == client.player) continue;
+                    double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
+                    double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
+                    double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    addBoxQuads(fillConsumer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
+                            (float) box.maxX, (float) box.maxY, (float) box.maxZ,
+                            playerRgb[0], playerRgb[1], playerRgb[2], Math.max(0.14f, alpha));
+                }
+            }
+            consumers.draw(fillLayer);
+        }
+
+        if ("outline".equals(config.highlightStyle) || "both".equals(config.highlightStyle)) {
+            RenderLayer linesLayer = config.throughWalls ? Layers.LINES_XRAY : Layers.LINES_DEPTH;
+            VertexConsumer lineConsumer = consumers.getBuffer(linesLayer);
+            if (drawBlocks) {
+                for (CachedBlock entry : CACHED_BLOCKS) {
+                    float[] rgb = entry.rgb;
+                    addBoxEdges(lineConsumer, matrix, entry.pos.getX() - 0.004f, entry.pos.getY() - 0.004f, entry.pos.getZ() - 0.004f,
+                            entry.pos.getX() + 1.004f, entry.pos.getY() + 1.004f, entry.pos.getZ() + 1.004f, rgb[0], rgb[1], rgb[2], 0.95f);
+                }
+            }
+            if (drawPlayers) {
+                for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
+                    if (p == client.player) continue;
+                    double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
+                    double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
+                    double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
+                    Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
+                    addBoxEdges(lineConsumer, matrix, (float) box.minX, (float) box.minY, (float) box.minZ,
+                            (float) box.maxX, (float) box.maxY, (float) box.maxZ,
+                            playerRgb[0], playerRgb[1], playerRgb[2], 1.0f);
+                }
+            }
+            consumers.draw(linesLayer);
+        }
+    }
+
+    private static void addBoxEdges(VertexConsumer buf, Matrix4f matrix,
+                                    float x1, float y1, float z1,
+                                    float x2, float y2, float z2,
+                                    float r, float g, float b, float a) {
+        line(buf, matrix, x1, y1, z1, x2, y1, z1, r, g, b, a);
+        line(buf, matrix, x2, y1, z1, x2, y1, z2, r, g, b, a);
+        line(buf, matrix, x2, y1, z2, x1, y1, z2, r, g, b, a);
+        line(buf, matrix, x1, y1, z2, x1, y1, z1, r, g, b, a);
+
+        line(buf, matrix, x1, y2, z1, x2, y2, z1, r, g, b, a);
+        line(buf, matrix, x2, y2, z1, x2, y2, z2, r, g, b, a);
+        line(buf, matrix, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        line(buf, matrix, x1, y2, z2, x1, y2, z1, r, g, b, a);
+
+        line(buf, matrix, x1, y1, z1, x1, y2, z1, r, g, b, a);
+        line(buf, matrix, x2, y1, z1, x2, y2, z1, r, g, b, a);
+        line(buf, matrix, x2, y1, z2, x2, y2, z2, r, g, b, a);
+        line(buf, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
+    }
+
+    private static void line(VertexConsumer buf, Matrix4f matrix,
+                             float x1, float y1, float z1,
+                             float x2, float y2, float z2,
+                             float r, float g, float b, float a) {
+        buf.vertex(matrix, x1, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z2).color(r, g, b, a);
+    }
+
+    private static void addBoxQuads(VertexConsumer buf, Matrix4f matrix,
+                                    float x1, float y1, float z1,
+                                    float x2, float y2, float z2,
+                                    float r, float g, float b, float a) {
+        buf.vertex(matrix, x1, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y1, z2).color(r, g, b, a);
+        buf.vertex(matrix, x1, y1, z2).color(r, g, b, a);
+
+        buf.vertex(matrix, x1, y2, z2).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z2).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z1).color(r, g, b, a);
+        buf.vertex(matrix, x1, y2, z1).color(r, g, b, a);
+
+        buf.vertex(matrix, x1, y1, z2).color(r, g, b, a);
+        buf.vertex(matrix, x2, y1, z2).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z2).color(r, g, b, a);
+        buf.vertex(matrix, x1, y2, z2).color(r, g, b, a);
+
+        buf.vertex(matrix, x2, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x1, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x1, y2, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z1).color(r, g, b, a);
+
+        buf.vertex(matrix, x1, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x1, y1, z2).color(r, g, b, a);
+        buf.vertex(matrix, x1, y2, z2).color(r, g, b, a);
+        buf.vertex(matrix, x1, y2, z1).color(r, g, b, a);
+
+        buf.vertex(matrix, x2, y1, z2).color(r, g, b, a);
+        buf.vertex(matrix, x2, y1, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z1).color(r, g, b, a);
+        buf.vertex(matrix, x2, y2, z2).color(r, g, b, a);
+    }
+}
+`
+          : `package pl.deepglow.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -842,7 +1271,340 @@ ${finalRenderMethod}
       path: 'src/main/java/pl/deepglow/gui/BlockHighlighterScreen.java',
       language: 'java',
       description: 'Wbudowane GUI w grze: wyszukiwarka, lista wszystkich bloków, wybór koloru',
-      content: `package pl.deepglow.gui;
+      content:
+        config.mcVersion === '1.21.11'
+          ? `package pl.deepglow.gui;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.AlwaysSelectedEntryListWidget;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.texture.Sprite;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import pl.deepglow.DeepGlowClient;
+import pl.deepglow.config.ModConfig;
+import pl.deepglow.render.UndergroundHighlighter;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+public class BlockHighlighterScreen extends Screen {
+    private static final String[] COLOR_PRESETS = {
+            "#22D3EE", "#10B981", "#FACC15", "#FB923C", "#EF4444", "#A855F7", "#EC4899", "#3B82F6"
+    };
+
+    private final Screen parent;
+    private final List<BlockEntryData> allBlocks = new ArrayList<>();
+    private TextFieldWidget searchField;
+    private TextFieldWidget colorField;
+    private BlockListWidget blockList;
+    private boolean onlySelected = false;
+    private String selectedBlockId = null;
+
+    private record BlockEntryData(Block block, String id, String displayName) {}
+
+    public BlockHighlighterScreen(Screen parent) {
+        super(Text.translatable("screen.deepglow.title"));
+        this.parent = parent;
+
+        for (Block block : Registries.BLOCK) {
+            if (block == Blocks.AIR || block == Blocks.CAVE_AIR || block == Blocks.VOID_AIR) continue;
+            Identifier id = Registries.BLOCK.getId(block);
+            String name = block.getName().getString();
+            allBlocks.add(new BlockEntryData(block, id.toString(), name));
+        }
+        allBlocks.sort(Comparator.comparing(BlockEntryData::displayName, String.CASE_INSENSITIVE_ORDER));
+    }
+
+    @Override
+    protected void init() {
+        int panelWidth = Math.min(480, this.width - 28);
+        int left = (this.width - panelWidth) / 2;
+
+        this.searchField = new TextFieldWidget(this.textRenderer, left, 32, panelWidth - 118, 20, Text.literal("Szukaj bloku"));
+        this.searchField.setPlaceholder(Text.literal("Szukaj (np. diamond, złoto, skrzynia)..."));
+        this.searchField.setChangedListener(text -> rebuildList());
+        this.addDrawableChild(this.searchField);
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal(onlySelected ? "Wybrane: TAK" : "Wybrane: WSZ."),
+                btn -> {
+                    onlySelected = !onlySelected;
+                    btn.setMessage(Text.literal(onlySelected ? "Wybrane: TAK" : "Wybrane: WSZ."));
+                    rebuildList();
+                }
+        ).dimensions(left + panelWidth - 112, 32, 112, 20).build());
+
+        this.blockList = new BlockListWidget(this.client, this.width, this.height - 134, 58, 26);
+        this.addSelectableChild(this.blockList);
+        rebuildList();
+
+        int bottomY = this.height - 68;
+        this.colorField = new TextFieldWidget(this.textRenderer, left, bottomY, 84, 20, Text.literal("Kolor HEX"));
+        this.colorField.setText("#22D3EE");
+        this.colorField.setChangedListener(hex -> {
+            if (selectedBlockId != null && hex.matches("^#?[0-9a-fA-F]{6}$")) {
+                String normalized = (hex.startsWith("#") ? hex : "#" + hex).toUpperCase();
+                if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(selectedBlockId)) {
+                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, normalized);
+                    DeepGlowClient.CONFIG.save();
+                }
+            }
+        });
+        this.addDrawableChild(this.colorField);
+
+        for (int i = 0; i < COLOR_PRESETS.length; i++) {
+            final String hex = COLOR_PRESETS[i];
+            int bx = left + 92 + i * 22;
+            this.addDrawableChild(ButtonWidget.builder(Text.literal(""), btn -> {
+                this.colorField.setText(hex);
+                if (selectedBlockId != null) {
+                    DeepGlowClient.CONFIG.highlightedBlocks.put(selectedBlockId, hex);
+                    DeepGlowClient.CONFIG.save();
+                }
+            }).dimensions(bx, bottomY, 18, 20).build());
+        }
+
+        int actionsY = this.height - 38;
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Bloki: " + (DeepGlowClient.CONFIG.enabled ? "WŁ" : "WYŁ")),
+                btn -> {
+                    ModConfig c = DeepGlowClient.CONFIG;
+                    c.enabled = !c.enabled;
+                    c.save();
+                    UndergroundHighlighter.invalidateCache();
+                    btn.setMessage(Text.literal("Bloki: " + (c.enabled ? "WŁ" : "WYŁ")));
+                }
+        ).dimensions(left, actionsY, 68, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gracze: " + (DeepGlowClient.CONFIG.highlightPlayers ? "WŁ" : "WYŁ")),
+                btn -> {
+                    ModConfig c = DeepGlowClient.CONFIG;
+                    c.highlightPlayers = !c.highlightPlayers;
+                    c.save();
+                    btn.setMessage(Text.literal("Gracze: " + (c.highlightPlayers ? "WŁ" : "WYŁ")));
+                }
+        ).dimensions(left + 72, actionsY, 76, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Ziemia: " + modeLabel(DeepGlowClient.CONFIG.undergroundMode)),
+                btn -> {
+                    ModConfig c = DeepGlowClient.CONFIG;
+                    c.undergroundMode = switch (c.undergroundMode) {
+                        case "buried" -> "below_y";
+                        case "below_y" -> "both";
+                        default -> "buried";
+                    };
+                    c.save();
+                    btn.setMessage(Text.literal("Ziemia: " + modeLabel(c.undergroundMode)));
+                }
+        ).dimensions(left + 152, actionsY, 100, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Styl: " + styleLabel(DeepGlowClient.CONFIG.highlightStyle)),
+                btn -> {
+                    ModConfig c = DeepGlowClient.CONFIG;
+                    c.highlightStyle = switch (c.highlightStyle) {
+                        case "outline" -> "filled";
+                        case "filled" -> "both";
+                        default -> "outline";
+                    };
+                    c.save();
+                    btn.setMessage(Text.literal("Styl: " + styleLabel(c.highlightStyle)));
+                }
+        ).dimensions(left + 256, actionsY, 68, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Wyczyść"),
+                btn -> {
+                    DeepGlowClient.CONFIG.highlightedBlocks.clear();
+                    DeepGlowClient.CONFIG.save();
+                    UndergroundHighlighter.invalidateCache();
+                    rebuildList();
+                }
+        ).dimensions(left + panelWidth - 134, actionsY, 64, 20).build());
+
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.literal("Gotowe"),
+                btn -> {
+                    DeepGlowClient.CONFIG.save();
+                    if (this.client != null) {
+                        UndergroundHighlighter.rescan(this.client);
+                        this.client.setScreen(this.parent);
+                    }
+                }
+        ).dimensions(left + panelWidth - 66, actionsY, 66, 20).build());
+
+        this.setInitialFocus(this.searchField);
+    }
+
+    private String modeLabel(String mode) {
+        return switch (mode) {
+            case "below_y" -> "Y ≤ " + DeepGlowClient.CONFIG.maxY;
+            case "both" -> "Zak.+Y";
+            default -> "Zakopane";
+        };
+    }
+
+    private String styleLabel(String style) {
+        return switch (style) {
+            case "filled" -> "Box";
+            case "both" -> "Oba";
+            default -> "Obrys";
+        };
+    }
+
+    private void rebuildList() {
+        if (this.blockList == null) return;
+        String query = this.searchField != null ? this.searchField.getText().trim().toLowerCase(Locale.ROOT) : "";
+        this.blockList.clearItems();
+
+        for (BlockEntryData item : this.allBlocks) {
+            boolean enabled = DeepGlowClient.CONFIG.highlightedBlocks.containsKey(item.id);
+            if (onlySelected && !enabled) continue;
+            if (!query.isEmpty()
+                    && !item.displayName.toLowerCase(Locale.ROOT).contains(query)
+                    && !item.id.toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            this.blockList.addItem(new BlockRow(item));
+        }
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(context, mouseX, mouseY, delta);
+        this.blockList.render(context, mouseX, mouseY, delta);
+
+        context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFF);
+
+        int panelWidth = Math.min(480, this.width - 28);
+        int left = (this.width - panelWidth) / 2;
+        int bottomY = this.height - 68;
+
+        for (int i = 0; i < COLOR_PRESETS.length; i++) {
+            int bx = left + 92 + i * 22 + 2;
+            context.fill(bx, bottomY + 2, bx + 14, bottomY + 18, ModConfig.hexToInt(COLOR_PRESETS[i]));
+        }
+
+        String info = "Wybranych: " + DeepGlowClient.CONFIG.highlightedBlocks.size();
+        context.drawTextWithShadow(this.textRenderer, info, left + panelWidth - this.textRenderer.getWidth(info), bottomY + 6, 0xA0AEC0);
+    }
+
+    @Override
+    public void close() {
+        DeepGlowClient.CONFIG.save();
+        if (this.client != null) {
+            UndergroundHighlighter.rescan(this.client);
+            this.client.setScreen(this.parent);
+        }
+    }
+
+    private class BlockListWidget extends AlwaysSelectedEntryListWidget<BlockRow> {
+        public BlockListWidget(MinecraftClient client, int width, int height, int y, int itemHeight) {
+            super(client, width, height, y, itemHeight);
+        }
+
+        public void clearItems() {
+            this.clearEntries();
+        }
+
+        public void addItem(BlockRow row) {
+            this.addEntry(row);
+        }
+
+        @Override
+        public int getRowWidth() {
+            return Math.min(460, BlockHighlighterScreen.this.width - 44);
+        }
+    }
+
+    private class BlockRow extends AlwaysSelectedEntryListWidget.Entry<BlockRow> {
+        private final BlockEntryData data;
+
+        public BlockRow(BlockEntryData data) {
+            this.data = data;
+        }
+
+        @Override
+        public void render(DrawContext context, int mouseX, int mouseY, boolean hovered, float deltaTicks) {
+            int x = this.getContentX();
+            int y = this.getContentY();
+            int entryWidth = this.getContentWidth();
+            int entryHeight = this.getContentHeight();
+
+            String hex = DeepGlowClient.CONFIG.highlightedBlocks.get(data.id);
+            boolean enabled = hex != null;
+
+            if (hovered) {
+                context.fill(x, y, x + entryWidth, y + entryHeight - 2, 0x22FFFFFF);
+            }
+
+            int checkColor = enabled ? 0xFF10B981 : 0xFF475569;
+            context.fill(x + 4, y + 6, x + 16, y + 18, checkColor);
+            if (enabled) {
+                context.drawText(BlockHighlighterScreen.this.textRenderer, "✓", x + 7, y + 8, 0xFFFFFFFF, false);
+            }
+
+            Item asItem = data.block.asItem();
+            if (asItem != Items.AIR) {
+                context.drawItem(new ItemStack(asItem), x + 22, y + 3);
+            } else if (BlockHighlighterScreen.this.client != null) {
+                Sprite sprite = BlockHighlighterScreen.this.client.getBlockRenderManager()
+                        .getModels()
+                        .getModelParticleSprite(data.block.getDefaultState());
+                if (sprite != null) {
+                    context.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, sprite, x + 22, y + 3, 16, 16);
+                }
+            }
+
+            context.drawTextWithShadow(BlockHighlighterScreen.this.textRenderer, data.displayName, x + 44, y + 4, enabled ? 0xFFFFFF : 0xCBD5E1);
+            context.drawText(BlockHighlighterScreen.this.textRenderer, data.id, x + 44, y + 14, 0x64748B, false);
+
+            if (enabled) {
+                int swX = x + entryWidth - 58;
+                context.fill(swX, y + 5, swX + 14, y + 19, ModConfig.hexToInt(hex));
+                context.drawText(BlockHighlighterScreen.this.textRenderer, hex, swX + 18, y + 8, 0xE2E8F0, false);
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(Click click, boolean doubled) {
+            selectedBlockId = data.id;
+            if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(data.id)) {
+                DeepGlowClient.CONFIG.highlightedBlocks.remove(data.id);
+            } else {
+                String color = BlockHighlighterScreen.this.colorField.getText();
+                if (!color.matches("^#[0-9a-fA-F]{6}$")) color = "#22D3EE";
+                DeepGlowClient.CONFIG.highlightedBlocks.put(data.id, color.toUpperCase());
+            }
+            DeepGlowClient.CONFIG.save();
+            UndergroundHighlighter.invalidateCache();
+            return true;
+        }
+
+        @Override
+        public Text getNarration() {
+            return Text.literal(data.displayName);
+        }
+    }
+}
+`
+          : `package pl.deepglow.gui;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
@@ -1238,7 +2000,7 @@ jobs:
       - name: Skonfiguruj Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '${config.mcVersion === '1.21.4' ? '8.11.1' : config.mcVersion === '1.21.1' ? '8.10.2' : '8.7'}'
+          gradle-version: '${config.mcVersion === '1.21.11' ? '9.2.1' : config.mcVersion === '1.21.4' ? '8.11.1' : config.mcVersion === '1.21.1' ? '8.10.2' : '8.7'}'
 
       - name: Zbuduj plik .jar moda
         run: gradle build --no-daemon

@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import pl.deepglow.config.ModConfig;
 import pl.deepglow.gui.BlockHighlighterScreen;
@@ -13,6 +14,7 @@ import pl.deepglow.render.UndergroundHighlighter;
 
 public class DeepGlowClient implements ClientModInitializer {
     public static final String MOD_ID = "deepglow";
+    public static final KeyBinding.Category KEY_CATEGORY = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
     public static ModConfig CONFIG;
 
     private static KeyBinding openGuiKey;
@@ -27,17 +29,15 @@ public class DeepGlowClient implements ClientModInitializer {
                 "key.deepglow.open_gui",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_G,
-                "category.deepglow"
+                KEY_CATEGORY
         ));
 
         toggleModKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.deepglow.toggle",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_O,
-                "category.deepglow"
+                KEY_CATEGORY
         ));
-
-        UndergroundHighlighter.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) return;

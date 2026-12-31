@@ -1,20 +1,21 @@
 package pl.deepglow.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgramKeys;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderSetup;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.world.ClientWorld;
@@ -39,8 +40,73 @@ public class UndergroundHighlighter {
 
     private record CachedBlock(BlockPos pos, float[] rgb) {}
 
-    public static void register() {
-        WorldRenderEvents.LAST.register(UndergroundHighlighter::renderHighlightedBlocks);
+    /**
+     * Leniwie inicjalizowane pipeline'y i warstwy dla Minecrafta 1.21.11 (Blaze3D RenderPipeline).
+     */
+    private static final class Layers {
+        private static final RenderPipeline FILL_XRAY_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_fill_xray"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline FILL_DEPTH_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_fill_depth"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline LINES_XRAY_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_lines_xray"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.DEBUG_LINES)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                        .build()
+        );
+
+        private static final RenderPipeline LINES_DEPTH_PIPELINE = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                        .withLocation(Identifier.of(DeepGlowClient.MOD_ID, "pipeline/box_lines_depth"))
+                        .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.DEBUG_LINES)
+                        .withBlend(BlendFunction.TRANSLUCENT)
+                        .withCull(false)
+                        .withDepthWrite(false)
+                        .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+                        .build()
+        );
+
+        static final RenderLayer FILL_XRAY = RenderLayer.of(
+                "deepglow_fill_xray",
+                RenderSetup.builder(FILL_XRAY_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer FILL_DEPTH = RenderLayer.of(
+                "deepglow_fill_depth",
+                RenderSetup.builder(FILL_DEPTH_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer LINES_XRAY = RenderLayer.of(
+                "deepglow_lines_xray",
+                RenderSetup.builder(LINES_XRAY_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
+
+        static final RenderLayer LINES_DEPTH = RenderLayer.of(
+                "deepglow_lines_depth",
+                RenderSetup.builder(LINES_DEPTH_PIPELINE).expectedBufferSize(1 << 16).translucent().build()
+        );
     }
 
     public static void invalidateCache() {
@@ -142,45 +208,39 @@ public class UndergroundHighlighter {
         CACHED_BLOCKS.addAll(found);
     }
 
-    private static void renderHighlightedBlocks(WorldRenderContext context) {
+    public static void render(RenderTickCounter tickCounter, Camera camera, Matrix4f positionMatrix) {
         MinecraftClient client = MinecraftClient.getInstance();
         ModConfig config = DeepGlowClient.CONFIG;
-        boolean drawBlocks = config.enabled && !CACHED_BLOCKS.isEmpty();
-        boolean drawPlayers = config.highlightPlayers && client.world != null && client.world.getPlayers().size() > 1;
-        if (client.world == null || (!drawBlocks && !drawPlayers)) {
+        if (config == null || client.world == null || camera == null || positionMatrix == null) {
             return;
         }
 
-        Camera camera = context.camera();
-        Vec3d camPos = camera.getPos();
-        MatrixStack matrices = context.matrixStack();
-        if (matrices == null) return;
+        boolean drawBlocks = config.enabled && !CACHED_BLOCKS.isEmpty();
+        boolean drawPlayers = config.highlightPlayers && client.world.getPlayers().size() > 1;
+        if (!drawBlocks && !drawPlayers) {
+            return;
+        }
 
-        matrices.push();
+        Vec3d camPos = camera.getPos();
+        MatrixStack matrices = new MatrixStack();
+        matrices.multiplyPositionMatrix(positionMatrix);
         matrices.translate(-camPos.x, -camPos.y, -camPos.z);
         Matrix4f matrix = matrices.peek().getPositionMatrix();
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        if (config.throughWalls) {
-            RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(false);
-        }
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
-
-        Tessellator tessellator = Tessellator.getInstance();
-        float tickDelta = context.tickCounter().getTickDelta(true);
+        VertexConsumerProvider.Immediate consumers = client.getBufferBuilders().getEntityVertexConsumers();
+        float tickProgress = tickCounter.getTickProgress(true);
         float[] playerRgb = ModConfig.hexToRgb(config.playersColor);
 
         // 1. Wypelnienie szescianow (bloki + gracze)
         if ("filled".equals(config.highlightStyle) || "both".equals(config.highlightStyle)) {
-            BufferBuilder fillBuffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            RenderLayer fillLayer = config.throughWalls ? Layers.FILL_XRAY : Layers.FILL_DEPTH;
+            VertexConsumer fillConsumer = consumers.getBuffer(fillLayer);
             float alpha = Math.max(0.05f, Math.min(0.65f, config.fillOpacity));
+
             if (drawBlocks) {
                 for (CachedBlock entry : CACHED_BLOCKS) {
                     float[] rgb = entry.rgb;
-                    addBoxQuads(fillBuffer, matrix,
+                    addBoxQuads(fillConsumer, matrix,
                             entry.pos.getX() - 0.002f, entry.pos.getY() - 0.002f, entry.pos.getZ() - 0.002f,
                             entry.pos.getX() + 1.002f, entry.pos.getY() + 1.002f, entry.pos.getZ() + 1.002f,
                             rgb[0], rgb[1], rgb[2], alpha);
@@ -189,30 +249,28 @@ public class UndergroundHighlighter {
             if (drawPlayers) {
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
-                    double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
-                    double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
-                    double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
+                    double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
+                    double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
+                    double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
                     Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
-                    addBoxQuads(fillBuffer, matrix,
+                    addBoxQuads(fillConsumer, matrix,
                             (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], Math.max(0.14f, alpha));
                 }
             }
-            BuiltBuffer builtFill = fillBuffer.endNullable();
-            if (builtFill != null) {
-                BufferRenderer.drawWithGlobalProgram(builtFill);
-            }
+            consumers.draw(fillLayer);
         }
 
         // 2. Obrys krawedzi (bloki + gracze)
         if ("outline".equals(config.highlightStyle) || "both".equals(config.highlightStyle)) {
-            RenderSystem.lineWidth(config.lineWidth);
-            BufferBuilder lineBuffer = tessellator.begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
+            RenderLayer linesLayer = config.throughWalls ? Layers.LINES_XRAY : Layers.LINES_DEPTH;
+            VertexConsumer lineConsumer = consumers.getBuffer(linesLayer);
+
             if (drawBlocks) {
                 for (CachedBlock entry : CACHED_BLOCKS) {
                     float[] rgb = entry.rgb;
-                    addBoxEdges(lineBuffer, matrix,
+                    addBoxEdges(lineConsumer, matrix,
                             entry.pos.getX() - 0.004f, entry.pos.getY() - 0.004f, entry.pos.getZ() - 0.004f,
                             entry.pos.getX() + 1.004f, entry.pos.getY() + 1.004f, entry.pos.getZ() + 1.004f,
                             rgb[0], rgb[1], rgb[2], 0.95f);
@@ -221,32 +279,21 @@ public class UndergroundHighlighter {
             if (drawPlayers) {
                 for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
                     if (p == client.player) continue;
-                    double px = MathHelper.lerp(tickDelta, p.prevX, p.getX());
-                    double py = MathHelper.lerp(tickDelta, p.prevY, p.getY());
-                    double pz = MathHelper.lerp(tickDelta, p.prevZ, p.getZ());
+                    double px = MathHelper.lerp(tickProgress, p.lastX, p.getX());
+                    double py = MathHelper.lerp(tickProgress, p.lastY, p.getY());
+                    double pz = MathHelper.lerp(tickProgress, p.lastZ, p.getZ());
                     Box box = p.getBoundingBox().offset(px - p.getX(), py - p.getY(), pz - p.getZ()).expand(0.06);
-                    addBoxEdges(lineBuffer, matrix,
+                    addBoxEdges(lineConsumer, matrix,
                             (float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ,
                             playerRgb[0], playerRgb[1], playerRgb[2], 1.0f);
                 }
             }
-            BuiltBuffer builtLines = lineBuffer.endNullable();
-            if (builtLines != null) {
-                BufferRenderer.drawWithGlobalProgram(builtLines);
-            }
+            consumers.draw(linesLayer);
         }
-
-        if (config.throughWalls) {
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
-        }
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
-        matrices.pop();
     }
 
-    private static void addBoxEdges(BufferBuilder buf, Matrix4f matrix,
+    private static void addBoxEdges(VertexConsumer buf, Matrix4f matrix,
                                     float x1, float y1, float z1,
                                     float x2, float y2, float z2,
                                     float r, float g, float b, float a) {
@@ -266,7 +313,7 @@ public class UndergroundHighlighter {
         line(buf, matrix, x1, y1, z2, x1, y2, z2, r, g, b, a);
     }
 
-    private static void line(BufferBuilder buf, Matrix4f matrix,
+    private static void line(VertexConsumer buf, Matrix4f matrix,
                              float x1, float y1, float z1,
                              float x2, float y2, float z2,
                              float r, float g, float b, float a) {
@@ -274,7 +321,7 @@ public class UndergroundHighlighter {
         buf.vertex(matrix, x2, y2, z2).color(r, g, b, a);
     }
 
-    private static void addBoxQuads(BufferBuilder buf, Matrix4f matrix,
+    private static void addBoxQuads(VertexConsumer buf, Matrix4f matrix,
                                     float x1, float y1, float z1,
                                     float x2, float y2, float z2,
                                     float r, float g, float b, float a) {

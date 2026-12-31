@@ -3,12 +3,13 @@ package pl.deepglow.gui;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.AlwaysSelectedEntryListWidget;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -217,9 +218,8 @@ public class BlockHighlighterScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.renderBackground(context, mouseX, mouseY, delta);
-        this.blockList.render(context, mouseX, mouseY, delta);
         super.render(context, mouseX, mouseY, delta);
+        this.blockList.render(context, mouseX, mouseY, delta);
 
         context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 12, 0xFFFFFF);
 
@@ -272,8 +272,12 @@ public class BlockHighlighterScreen extends Screen {
         }
 
         @Override
-        public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight,
-                           int mouseX, int mouseY, boolean hovered, float tickDelta) {
+        public void render(DrawContext context, int mouseX, int mouseY, boolean hovered, float deltaTicks) {
+            int x = this.getContentX();
+            int y = this.getContentY();
+            int entryWidth = this.getContentWidth();
+            int entryHeight = this.getContentHeight();
+
             String hex = DeepGlowClient.CONFIG.highlightedBlocks.get(data.id);
             boolean enabled = hex != null;
 
@@ -294,10 +298,10 @@ public class BlockHighlighterScreen extends Screen {
                 context.drawItem(new ItemStack(asItem), x + 22, y + 3);
             } else if (BlockHighlighterScreen.this.client != null) {
                 Sprite sprite = BlockHighlighterScreen.this.client.getBlockRenderManager()
-                        .getModel(data.block.getDefaultState())
-                        .getParticleSprite();
+                        .getModels()
+                        .getModelParticleSprite(data.block.getDefaultState());
                 if (sprite != null) {
-                    context.drawSpriteStretched(RenderLayer::getGuiTextured, sprite, x + 22, y + 3, 16, 16);
+                    context.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, sprite, x + 22, y + 3, 16, 16);
                 }
             }
 
@@ -312,7 +316,7 @@ public class BlockHighlighterScreen extends Screen {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        public boolean mouseClicked(Click click, boolean doubled) {
             selectedBlockId = data.id;
             if (DeepGlowClient.CONFIG.highlightedBlocks.containsKey(data.id)) {
                 DeepGlowClient.CONFIG.highlightedBlocks.remove(data.id);
