@@ -925,7 +925,7 @@ public class UndergroundHighlighter {
             return;
         }
 
-        Vec3d camPos = camera.getPos();
+        Vec3d camPos = camera.getCameraPos();
         MatrixStack matrices = new MatrixStack();
         matrices.multiplyPositionMatrix(positionMatrix);
         matrices.translate(-camPos.x, -camPos.y, -camPos.z);
