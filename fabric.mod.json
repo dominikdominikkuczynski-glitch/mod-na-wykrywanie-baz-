@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "deepglow",
+  "version": "${version}",
+  "name": "DeepGlow",
+  "description": "Wbudowane GUI do wyszukiwania i podświetlania wybranych bloków pod ziemią w wybranym kolorze.",
+  "authors": [
+    "DeepGlow"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "pl.deepglow.DeepGlowClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
