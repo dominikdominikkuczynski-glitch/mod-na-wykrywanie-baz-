@@ -1,0 +1,6 @@
+{
+  "name": "DeepGlow",
+  "description": "Kreator i interaktywny podgląd moda do Minecrafta (Fabric) z wbudowanym GUI do podświetlania wybranych bloków pod ziemią.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
